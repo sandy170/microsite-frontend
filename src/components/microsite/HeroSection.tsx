@@ -1,0 +1,201 @@
+'use client';
+
+import { motion, useScroll, useTransform } from 'framer-motion';
+import { ChevronDown } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Button } from '@/components/ui/Button';
+import { resolveAssetUrl } from '@/lib/assetUrl';
+
+type HeroSectionProps = {
+    coupleNames: string;
+    weddingDate: string;
+    location: string;
+    heroImageUrl?: string | null;
+    heroVideoUrl?: string | null;
+};
+
+export function HeroSection({
+    coupleNames,
+    weddingDate,
+    location,
+    heroImageUrl,
+    heroVideoUrl,
+}: HeroSectionProps) {
+    const [nameA, nameB] = coupleNames.split("&").map((part) => part.trim());
+    const [videoFailed, setVideoFailed] = useState(false);
+    const [videoReady, setVideoReady] = useState(false);
+    const containerRef = useRef<HTMLDivElement>(null);
+    const normalizeAssetUrl = (value: string | null | undefined, fallback: string) => {
+        if (!value) return fallback;
+        if (value === '/images/hero.jpg' || value === '/videos/hero.mp4') {
+            return value;
+        }
+        return resolveAssetUrl(value);
+    };
+    const imageSrc = normalizeAssetUrl(heroImageUrl, '/images/hero.jpg');
+    const videoSrc = normalizeAssetUrl(heroVideoUrl, '/videos/hero.mp4');
+
+    // Parallax Scroll Effect
+    const { scrollY } = useScroll();
+    const yBackground = useTransform(scrollY, [0, 1000], [0, 300]); // scrollY * 0.3 for Depth
+
+    // Variants for staggered animations
+    const fadeUpVariant = {
+        hidden: { opacity: 0, y: 40 },
+        visible: { opacity: 1, y: 0, transition: { duration: 1, ease: [0.16, 1, 0.3, 1] as const } }
+    };
+
+    const scaleUpVariant = {
+        hidden: { opacity: 0, scale: 0.95 },
+        visible: { opacity: 1, scale: 1, transition: { duration: 1, ease: [0.16, 1, 0.3, 1] as const } }
+    };
+
+    return (
+        <section
+            ref={containerRef}
+            className="relative isolate w-full h-[100vh] overflow-hidden flex flex-col items-center justify-center text-center text-white"
+        >
+            {/* Background Media */}
+            <motion.div
+                className="absolute inset-0 w-full h-full z-0"
+                style={{ y: yBackground, scale: 1.06 }}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 1.2, ease: "easeInOut" }}
+            >
+                {/* Subtle infinite zoom animation via CSS or Framer */}
+                <motion.div
+                    className="w-full h-full"
+                    animate={{ scale: [1, 1.06] }}
+                    transition={{ duration: 20, repeat: Infinity, repeatType: 'reverse', ease: 'linear' }}
+                >
+                    {/* Always show image base; video overlays when ready */}
+                    <img
+                        src={imageSrc}
+                        alt={`${coupleNames} Hero`}
+                        className="absolute inset-0 w-full h-full object-cover"
+                    />
+
+                    {!videoFailed && (
+                        <video
+                            src={videoSrc}
+                            autoPlay
+                            loop
+                            muted
+                            playsInline
+                            preload="auto"
+                            className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-500 ${videoReady ? 'opacity-100' : 'opacity-0'}`}
+                            onLoadStart={(e) => { (e.target as HTMLVideoElement).playbackRate = 0.8; }}
+                            onCanPlay={() => setVideoReady(true)}
+                            onError={() => {
+                                setVideoFailed(true);
+                                setVideoReady(false);
+                            }}
+                        />
+                    )}
+                </motion.div>
+            </motion.div>
+
+            {/* Dark Overlay Layer */}
+            <div className="absolute inset-0 z-10 bg-gradient-to-b from-black/55 via-black/65 to-black/80" />
+            <div className="absolute inset-0 z-10 opacity-[0.08] mix-blend-soft-light bg-[radial-gradient(circle_at_center,white_0,transparent_55%)]" />
+            <div
+                className="absolute inset-0 z-10 pointer-events-none opacity-[0.08]"
+                style={{
+                    backgroundImage:
+                        'url("data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'160\' height=\'160\' viewBox=\'0 0 160 160\'><filter id=\'n\'><feTurbulence type=\'fractalNoise\' baseFrequency=\'0.9\' numOctaves=\'2\' stitchTiles=\'stitch\'/></filter><rect width=\'160\' height=\'160\' filter=\'url(%23n)\' opacity=\'0.35\'/></svg>")',
+                }}
+            />
+            <div className="absolute inset-0 z-10 overflow-hidden pointer-events-none">
+                {[...Array(10)].map((_, index) => (
+                    <motion.span
+                        key={index}
+                        className="absolute h-1.5 w-1.5 rounded-full bg-[rgba(212,175,55,0.65)] blur-[1px]"
+                        style={{ left: `${8 + index * 9}%`, top: `${20 + (index % 4) * 18}%` }}
+                        animate={{ y: [0, -18, 0], opacity: [0.2, 0.65, 0.2] }}
+                        transition={{ duration: 6 + index, repeat: Infinity, ease: "easeInOut" }}
+                    />
+                ))}
+            </div>
+
+            {/* Main Content */}
+            <div className="z-20 flex flex-col items-center mt-auto mb-auto px-6">
+
+                {/* Couple Names - Animation 2 */}
+                <motion.h1
+                    className="font-serif text-[42px] md:text-[56px] lg:text-[72px] tracking-[0.06em] font-normal uppercase"
+                    variants={fadeUpVariant}
+                    initial="hidden"
+                    animate="visible"
+                    transition={{ delay: 0.4 }}
+                >
+                    <span className="block">{nameA || coupleNames}</span>
+                    {nameB ? <span className="block text-[30px] md:text-[36px] lg:text-[44px] tracking-[0.28em] my-2">&</span> : null}
+                    {nameB ? <span className="block">{nameB}</span> : null}
+                </motion.h1>
+
+                <div className="h-6" /> {/* Spacing */}
+
+                {/* Wedding Details - Animation 3 */}
+                <motion.div
+                    className="flex flex-col items-center gap-2 font-sans tracking-widest text-sm md:text-base text-gray-200 uppercase"
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 1, delay: 0.7, ease: [0.16, 1, 0.3, 1] as const }}
+                >
+                    <p>{weddingDate}</p>
+                    <p>{location}</p>
+                    <p className="pt-4 text-[13px] tracking-[0.12em] text-white/75 normal-case">Join us as we celebrate our wedding</p>
+                </motion.div>
+
+                <div className="h-12" />
+
+                {/* CTA Buttons */}
+                <motion.div
+                    variants={scaleUpVariant}
+                    initial="hidden"
+                    animate="visible"
+                    transition={{ delay: 1 }}
+                    className="flex flex-wrap items-center justify-center gap-3"
+                >
+                    <Button
+                        variant="secondary"
+                        className="px-10 py-4 border border-white/20"
+                        onClick={() => {
+                            document.getElementById('events')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }}
+                    >
+                        View Events
+                    </Button>
+                    <Button
+                        variant="outline"
+                        className="px-10 py-4"
+                        onClick={() => {
+                            document.getElementById('rsvp')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }}
+                    >
+                        RSVP
+                    </Button>
+                </motion.div>
+
+            </div>
+
+            {/* Scroll Indicator */}
+            <motion.div
+                className="absolute bottom-10 z-20 flex flex-col items-center gap-2 opacity-80"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ delay: 2, duration: 1 }}
+            >
+                <span className="text-xs tracking-[0.2em] font-sans uppercase">Scroll</span>
+                <motion.div
+                    animate={{ y: [0, 10, 0] }}
+                    transition={{ repeat: Infinity, duration: 1.5, ease: "easeInOut" }}
+                >
+                    <ChevronDown size={20} strokeWidth={1.5} />
+                </motion.div>
+            </motion.div>
+
+        </section>
+    );
+}
