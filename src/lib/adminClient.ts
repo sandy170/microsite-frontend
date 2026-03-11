@@ -209,6 +209,26 @@ export async function adminUpdateMicrositeVisibility(
   });
 }
 
+export async function adminUpdateMicrositeContent(
+  slug: string,
+  payload: {
+    rsvp_email_notifications_enabled?: boolean;
+    guest_rsvp_confirmation_enabled?: boolean;
+    wish_email_notifications_enabled?: boolean;
+    guest_photo_upload_notifications_enabled?: boolean;
+    gallery_published_notifications_enabled?: boolean;
+    download_activity_notifications_enabled?: boolean;
+    event_reminder_enabled?: boolean;
+    event_reminder_summary_enabled?: boolean;
+  }
+): Promise<ApiMicrositeContent> {
+  return internalFetch<ApiMicrositeContent>(`/api/admin/backend/microsites/${slug}/content`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function adminGetInteractionState(
   micrositeId: number,
   clientId = "admin"

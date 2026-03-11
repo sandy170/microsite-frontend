@@ -15,6 +15,7 @@ import { GuestPhotoUploadSection } from "@/components/microsite/GuestPhotoUpload
 import { HeroSection } from "@/components/microsite/HeroSection";
 import { LivePhotosSection } from "@/components/microsite/LivePhotosSection";
 import { MicrositeImageLightbox } from "@/components/microsite/MicrositeImageLightbox";
+import { MusicPlayerSection } from "@/components/microsite/MusicPlayerSection";
 import { PrivateAccessGate } from "@/components/microsite/PrivateAccessGate";
 import { QRShareSection } from "@/components/microsite/QRShareSection";
 import { RSVPSection } from "@/components/microsite/RSVPSection";
@@ -152,9 +153,7 @@ export function MicrositeExperience({
       }).format(new Date(content.microsite.wedding_date))
     : "Wedding date coming soon";
   const location = content.microsite.location || "Venue To Be Announced";
-  const story =
-    content.couple.story ||
-    "Every love story is beautiful,\nbut theirs is just beginning.\n\nTheir story will be shared here soon.";
+  const story = content.couple.story?.trim() || "";
   const events = content.events.map((event) => ({
     title: event.title,
     eventType: event.event_type,
@@ -170,7 +169,7 @@ export function MicrositeExperience({
   return (
     <main className="luxury-noise luxury-vignette flex flex-col w-full min-h-screen bg-[var(--background)] text-[var(--foreground)]">
       <ScrollProgressBar />
-      <StickyNav />
+      <StickyNav showGallery={content.microsite.show_gallery_section} />
       <HeroSection
         coupleNames={coupleNames}
         weddingDate={weddingDate}
@@ -199,20 +198,30 @@ export function MicrositeExperience({
         storyQuote={content.microsite.hero_subtitle || undefined}
       />
       <EventsSection events={events} location={location} onImagePreview={openImagePreview} />
-      <FamilySlideshowSection images={allImages} onImagePreview={openImagePreview} />
-      <FeaturedMomentsCarousel images={allImages} onImagePreview={openImagePreview} />
-      <GallerySection
-        collections={galleryCollections}
-        slug={slug}
-        onImagePreview={openImagePreview}
-      />
-      <LivePhotosSection
-        galleryIds={content.galleries.map((gallery) => gallery.id)}
-        slug={slug}
-        accessCode={accessCode || undefined}
-        onImagePreview={openImagePreview}
-      />
-      <GuestPhotoUploadSection micrositeId={content.microsite.id} accessCode={accessCode || undefined} />
+      {content.microsite.show_family_section ? (
+        <FamilySlideshowSection images={allImages} onImagePreview={openImagePreview} />
+      ) : null}
+      {content.microsite.show_featured_moments_section ? (
+        <FeaturedMomentsCarousel images={allImages} onImagePreview={openImagePreview} />
+      ) : null}
+      {content.microsite.show_gallery_section ? (
+        <GallerySection
+          collections={galleryCollections}
+          slug={slug}
+          onImagePreview={openImagePreview}
+        />
+      ) : null}
+      {content.microsite.show_live_photos_section ? (
+        <LivePhotosSection
+          galleryIds={content.galleries.map((gallery) => gallery.id)}
+          slug={slug}
+          accessCode={accessCode || undefined}
+          onImagePreview={openImagePreview}
+        />
+      ) : null}
+      {content.microsite.show_guest_upload_section ? (
+        <GuestPhotoUploadSection micrositeId={content.microsite.id} accessCode={accessCode || undefined} />
+      ) : null}
       <RSVPSection
         micrositeId={content.microsite.id}
         events={content.events.map((event) => ({ id: event.id, title: event.title }))}
@@ -228,6 +237,12 @@ export function MicrositeExperience({
       <AnnouncementsSection announcements={content.announcements_preview.items} announcementsPreview={content.announcements_preview} />
       <QRShareSection />
       <FooterSection coupleNames={coupleNames} />
+      {content.microsite.background_song_url ? (
+        <MusicPlayerSection
+          songTitle={content.microsite.background_song_title}
+          source={content.microsite.background_song_url}
+        />
+      ) : null}
       <BackToTopButton />
       <MicrositeImageLightbox image={activePreviewImage} onClose={() => setActivePreviewImage(null)} />
     </main>

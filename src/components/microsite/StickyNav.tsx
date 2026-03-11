@@ -10,8 +10,15 @@ const ITEMS = [
   { id: "wishes", label: "Wishes" },
 ];
 
-export function StickyNav() {
-  const links = useMemo(() => ITEMS, []);
+export function StickyNav({
+  showGallery = true,
+}: Readonly<{
+  showGallery?: boolean;
+}>) {
+  const links = useMemo(
+    () => ITEMS.filter((item) => (item.id === "gallery" ? showGallery : true)),
+    [showGallery]
+  );
   const [activeId, setActiveId] = useState<string>(ITEMS[0].id);
   const [scrolled, setScrolled] = useState(false);
 

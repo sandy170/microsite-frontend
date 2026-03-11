@@ -1,19 +1,45 @@
 'use client';
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Pause, Play, Volume2 } from "lucide-react";
 
 import { Button } from "@/components/ui/Button";
-import { SectionWrapper } from "@/components/ui/SectionWrapper";
+import { resolveAssetUrl } from "@/lib/assetUrl";
 
 export function MusicPlayerSection({
-  songTitle = "Perfect - Ed Sheeran",
-  source = "/audio/couple-theme.mp3",
+  songTitle,
+  source,
 }: Readonly<{
-  songTitle?: string;
-  source?: string;
+  songTitle?: string | null;
+  source: string;
 }>) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    async function attemptAutoplay() {
+      if (!audioRef.current) return;
+      try {
+        audioRef.current.volume = 0.45;
+        await audioRef.current.play();
+        if (!active) return;
+        setPlaying(true);
+        setAutoplayBlocked(false);
+      } catch {
+        if (!active) return;
+        setPlaying(false);
+        setAutoplayBlocked(true);
+      }
+    }
+
+    void attemptAutoplay();
+    return () => {
+      active = false;
+    };
+  }, [source]);
 
   async function toggle() {
     if (!audioRef.current) return;
@@ -31,17 +57,29 @@ export function MusicPlayerSection({
   }
 
   return (
-    <SectionWrapper id="music" className="bg-[var(--surface)] min-h-0 py-14">
-      <div className="max-w-3xl mx-auto text-center space-y-4">
-        <p className="text-xs uppercase tracking-[0.2em] text-white/50">Music (Optional)</p>
-        <p className="text-xl text-white/90">{songTitle}</p>
-        <div className="flex justify-center">
-          <Button variant="outline" onClick={toggle}>
-            {playing ? "Pause Music" : "Play Music"}
+    <>
+      <audio
+        ref={audioRef}
+        src={resolveAssetUrl(source)}
+        loop
+        preload="metadata"
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+      />
+      <div className="fixed bottom-5 right-5 z-50 max-w-[calc(100vw-2.5rem)] rounded-2xl border border-[rgba(212,175,55,0.28)] bg-[rgba(10,10,10,0.86)] px-4 py-3 text-white shadow-[0_18px_60px_rgba(0,0,0,0.45)] backdrop-blur-md">
+        <div className="flex items-center gap-3">
+          <Button type="button" variant="outline" className="px-4 py-2" onClick={toggle}>
+            {playing ? <Pause size={16} /> : <Play size={16} />}
           </Button>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.18em] text-white/50">
+              <Volume2 size={14} />
+              <span>{playing ? "Now Playing" : autoplayBlocked ? "Tap To Play" : "Music"}</span>
+            </div>
+            <p className="truncate text-sm text-white/88">{songTitle?.trim() || "Background Song"}</p>
+          </div>
         </div>
-        <audio ref={audioRef} src={source} loop preload="none" />
       </div>
-    </SectionWrapper>
+    </>
   );
 }

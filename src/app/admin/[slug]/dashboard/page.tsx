@@ -27,6 +27,7 @@ import {
   adminInvitePortalUser,
   adminRefresh,
   adminSetDownloadPolicy,
+  adminUpdateMicrositeContent,
   adminUpdateMicrositeVisibility,
   adminUploadImage,
 } from "@/lib/adminClient";
@@ -127,6 +128,14 @@ export default function AdminDashboardPage({
   const [coupleName, setCoupleName] = useState("");
   const [couplePassword, setCouplePassword] = useState("");
   const [coupleSendInviteLink, setCoupleSendInviteLink] = useState(true);
+  const [rsvpEmailEnabled, setRsvpEmailEnabled] = useState(true);
+  const [guestRsvpConfirmationEnabled, setGuestRsvpConfirmationEnabled] = useState(false);
+  const [wishEmailEnabled, setWishEmailEnabled] = useState(true);
+  const [guestPhotoUploadEmailEnabled, setGuestPhotoUploadEmailEnabled] = useState(true);
+  const [galleryPublishedEmailEnabled, setGalleryPublishedEmailEnabled] = useState(true);
+  const [downloadActivityEmailEnabled, setDownloadActivityEmailEnabled] = useState(true);
+  const [eventReminderEnabled, setEventReminderEnabled] = useState(false);
+  const [eventReminderSummaryEnabled, setEventReminderSummaryEnabled] = useState(true);
 
   const micrositeId = content?.microsite.id;
   const micrositeName = useMemo(() => {
@@ -162,6 +171,14 @@ export default function AdminDashboardPage({
         setUser(me);
         setContent(micrositeContent);
         setIsPublic(micrositeContent.microsite.is_public);
+        setRsvpEmailEnabled(micrositeContent.microsite.rsvp_email_notifications_enabled ?? true);
+        setGuestRsvpConfirmationEnabled(micrositeContent.microsite.guest_rsvp_confirmation_enabled ?? false);
+        setWishEmailEnabled(micrositeContent.microsite.wish_email_notifications_enabled ?? true);
+        setGuestPhotoUploadEmailEnabled(micrositeContent.microsite.guest_photo_upload_notifications_enabled ?? true);
+        setGalleryPublishedEmailEnabled(micrositeContent.microsite.gallery_published_notifications_enabled ?? true);
+        setDownloadActivityEmailEnabled(micrositeContent.microsite.download_activity_notifications_enabled ?? true);
+        setEventReminderEnabled(micrositeContent.microsite.event_reminder_enabled ?? false);
+        setEventReminderSummaryEnabled(micrositeContent.microsite.event_reminder_summary_enabled ?? true);
         const interactionState = await adminGetInteractionState(micrositeContent.microsite.id, "admin");
         if (
           interactionState.download_policy === "guests" ||
@@ -296,6 +313,26 @@ export default function AdminDashboardPage({
         setStatus(err instanceof Error ? err.message : "Failed to update download policy");
       }
     })();
+  }
+
+  async function handleNotificationSettingsSave(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    try {
+      const updated = await adminUpdateMicrositeContent(slug, {
+        rsvp_email_notifications_enabled: rsvpEmailEnabled,
+        guest_rsvp_confirmation_enabled: guestRsvpConfirmationEnabled,
+        wish_email_notifications_enabled: wishEmailEnabled,
+        guest_photo_upload_notifications_enabled: guestPhotoUploadEmailEnabled,
+        gallery_published_notifications_enabled: galleryPublishedEmailEnabled,
+        download_activity_notifications_enabled: downloadActivityEmailEnabled,
+        event_reminder_enabled: eventReminderEnabled,
+        event_reminder_summary_enabled: eventReminderSummaryEnabled,
+      });
+      setContent(updated);
+      setStatus("Notification settings updated.");
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : "Failed to update notification settings");
+    }
   }
 
   async function handleLogout() {
@@ -623,6 +660,67 @@ export default function AdminDashboardPage({
         </section>
 
         <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <form onSubmit={handleNotificationSettingsSave} className="border border-white/10 rounded-xl p-5 bg-zinc-900/30 space-y-4">
+            <div className="space-y-1">
+              <h2 className="text-xl font-serif">Notification Settings</h2>
+              <p className="text-sm text-white/60">Microsite-level email toggles controlled by admin.</p>
+            </div>
+            {[
+              {
+                label: "Couple: New RSVP",
+                checked: rsvpEmailEnabled,
+                onChange: setRsvpEmailEnabled,
+              },
+              {
+                label: "Guest: RSVP confirmation",
+                checked: guestRsvpConfirmationEnabled,
+                onChange: setGuestRsvpConfirmationEnabled,
+              },
+              {
+                label: "Couple: New wish",
+                checked: wishEmailEnabled,
+                onChange: setWishEmailEnabled,
+              },
+              {
+                label: "Couple: Guest photo upload",
+                checked: guestPhotoUploadEmailEnabled,
+                onChange: setGuestPhotoUploadEmailEnabled,
+              },
+              {
+                label: "Couple: Gallery published / new photos",
+                checked: galleryPublishedEmailEnabled,
+                onChange: setGalleryPublishedEmailEnabled,
+              },
+              {
+                label: "Couple: Download activity",
+                checked: downloadActivityEmailEnabled,
+                onChange: setDownloadActivityEmailEnabled,
+              },
+              {
+                label: "Guest: Event reminder",
+                checked: eventReminderEnabled,
+                onChange: setEventReminderEnabled,
+              },
+              {
+                label: "Couple: Event reminder summary",
+                checked: eventReminderSummaryEnabled,
+                onChange: setEventReminderSummaryEnabled,
+              },
+            ].map((item) => (
+              <label key={item.label} className="inline-flex items-center gap-2 text-sm text-white/80">
+                <input
+                  type="checkbox"
+                  checked={item.checked}
+                  onChange={(e) => item.onChange(e.target.checked)}
+                />
+                <span>{item.label}</span>
+              </label>
+            ))}
+            <div>
+              <Button type="submit">Save Notification Settings</Button>
+            </div>
+          </form>
+
           <div className="border border-white/10 rounded-xl p-5 bg-zinc-900/30 space-y-3">
             <h2 className="text-xl font-serif">Privacy Controls</h2>
             <p className="text-sm text-white/70">

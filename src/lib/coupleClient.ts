@@ -185,6 +185,13 @@ export async function coupleUpdateMicrositeContent(
     hero_subtitle?: string | null;
     hero_image_url?: string | null;
     hero_video_url?: string | null;
+    background_song_title?: string | null;
+    background_song_url?: string | null;
+    show_family_section?: boolean;
+    show_featured_moments_section?: boolean;
+    show_gallery_section?: boolean;
+    show_live_photos_section?: boolean;
+    show_guest_upload_section?: boolean;
     bride_name?: string | null;
     groom_name?: string | null;
     bride_image_url?: string | null;

@@ -11,6 +11,11 @@ export function StorySection({
   coupleNames: string;
   storyQuote?: string;
 }>) {
+  const paragraphs = story
+    .split(/\n{2,}/)
+    .map((paragraph) => paragraph.trim())
+    .filter(Boolean);
+
   return (
     <SectionWrapper id="story" className="bg-[var(--background)]">
       <div className="max-w-4xl mx-auto text-center space-y-8">
@@ -30,7 +35,7 @@ export function StorySection({
           </p>
         </div>
         <div className="mx-auto max-w-2xl space-y-5 text-gray-300 font-sans leading-relaxed text-base font-light opacity-80">
-          {story.split(/\n{2,}/).map((paragraph, index) => (
+          {paragraphs.map((paragraph, index) => (
             <p key={`${index}-${paragraph.slice(0, 12)}`} className="whitespace-pre-line">{paragraph}</p>
           ))}
         </div>

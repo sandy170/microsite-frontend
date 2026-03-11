@@ -211,6 +211,8 @@ export default function CoupleDashboardPage({
   const [locationText, setLocationText] = useState("");
   const [heroImageUrl, setHeroImageUrl] = useState("");
   const [heroVideoUrl, setHeroVideoUrl] = useState("");
+  const [backgroundSongTitle, setBackgroundSongTitle] = useState("");
+  const [backgroundSongUrl, setBackgroundSongUrl] = useState("");
   const [brideName, setBrideName] = useState("");
   const [groomName, setGroomName] = useState("");
   const [brideImageUrl, setBrideImageUrl] = useState("");
@@ -223,6 +225,11 @@ export default function CoupleDashboardPage({
   const [groomImageZoom, setGroomImageZoom] = useState(100);
   const [quoteTagline, setQuoteTagline] = useState("");
   const [quoteText, setQuoteText] = useState("");
+  const [showFamilySection, setShowFamilySection] = useState(true);
+  const [showFeaturedMomentsSection, setShowFeaturedMomentsSection] = useState(true);
+  const [showGallerySection, setShowGallerySection] = useState(true);
+  const [showLivePhotosSection, setShowLivePhotosSection] = useState(true);
+  const [showGuestUploadSection, setShowGuestUploadSection] = useState(true);
   const [rsvpEmailEnabled, setRsvpEmailEnabled] = useState(true);
   const [guestRsvpConfirmationEnabled, setGuestRsvpConfirmationEnabled] = useState(false);
   const [rsvpConfirmationSubject, setRsvpConfirmationSubject] = useState("");
@@ -237,6 +244,7 @@ export default function CoupleDashboardPage({
   const [isUploadingGroomImage, setIsUploadingGroomImage] = useState(false);
   const [isUploadingBrideImage, setIsUploadingBrideImage] = useState(false);
   const [isUploadingHeroMedia, setIsUploadingHeroMedia] = useState(false);
+  const [isUploadingSong, setIsUploadingSong] = useState(false);
   const [selectedColumnIds, setSelectedColumnIds] = useState<RsvpColumnId[]>(RSVP_COLUMNS.map((column) => column.id));
   const [homeSaveState, setHomeSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [homeSaveMessage, setHomeSaveMessage] = useState("No unsaved changes.");
@@ -272,6 +280,8 @@ export default function CoupleDashboardPage({
     location: locationText,
     hero_image_url: heroImageUrl,
     hero_video_url: heroVideoUrl,
+    background_song_title: backgroundSongTitle,
+    background_song_url: backgroundSongUrl,
     bride_image_url: brideImageUrl,
     groom_image_url: groomImageUrl,
     bride_image_focus_x: brideImageFocusX,
@@ -283,6 +293,11 @@ export default function CoupleDashboardPage({
     story: storyText,
     hero_title: quoteTagline,
     hero_subtitle: quoteText,
+    show_family_section: showFamilySection,
+    show_featured_moments_section: showFeaturedMomentsSection,
+    show_gallery_section: showGallerySection,
+    show_live_photos_section: showLivePhotosSection,
+    show_guest_upload_section: showGuestUploadSection,
   }), [
     brideName,
     groomName,
@@ -290,6 +305,8 @@ export default function CoupleDashboardPage({
     locationText,
     heroImageUrl,
     heroVideoUrl,
+    backgroundSongTitle,
+    backgroundSongUrl,
     brideImageUrl,
     groomImageUrl,
     brideImageFocusX,
@@ -301,6 +318,11 @@ export default function CoupleDashboardPage({
     storyText,
     quoteTagline,
     quoteText,
+    showFamilySection,
+    showFeaturedMomentsSection,
+    showGallerySection,
+    showLivePhotosSection,
+    showGuestUploadSection,
   ]);
   const savedHomePayload = useMemo(() => {
     if (!content) return null;
@@ -311,6 +333,8 @@ export default function CoupleDashboardPage({
       location: content.microsite.location || "",
       hero_image_url: content.microsite.hero_image_url || "",
       hero_video_url: content.microsite.hero_video_url || "",
+      background_song_title: content.microsite.background_song_title || "",
+      background_song_url: content.microsite.background_song_url || "",
       bride_image_url: content.couple.bride_image_url || "",
       groom_image_url: content.couple.groom_image_url || "",
       bride_image_focus_x: content.couple.bride_image_focus_x ?? 50,
@@ -322,6 +346,11 @@ export default function CoupleDashboardPage({
       story: content.couple.story || "",
       hero_title: content.microsite.hero_title || "Two Hearts. One Journey.",
       hero_subtitle: content.microsite.hero_subtitle || "Two souls with but a single thought,\ntwo hearts that beat as one.",
+      show_family_section: content.microsite.show_family_section ?? true,
+      show_featured_moments_section: content.microsite.show_featured_moments_section ?? true,
+      show_gallery_section: content.microsite.show_gallery_section ?? true,
+      show_live_photos_section: content.microsite.show_live_photos_section ?? true,
+      show_guest_upload_section: content.microsite.show_guest_upload_section ?? true,
     };
   }, [content]);
   const hasUnsavedHomeChanges = useMemo(
@@ -387,8 +416,15 @@ export default function CoupleDashboardPage({
         setLocationText(micrositeContent.microsite.location || "");
         setHeroImageUrl(micrositeContent.microsite.hero_image_url || "");
         setHeroVideoUrl(micrositeContent.microsite.hero_video_url || "");
+        setBackgroundSongTitle(micrositeContent.microsite.background_song_title || "");
+        setBackgroundSongUrl(micrositeContent.microsite.background_song_url || "");
         setQuoteTagline(micrositeContent.microsite.hero_title || "Two Hearts. One Journey.");
         setQuoteText(micrositeContent.microsite.hero_subtitle || "Two souls with but a single thought,\ntwo hearts that beat as one.");
+        setShowFamilySection(micrositeContent.microsite.show_family_section ?? true);
+        setShowFeaturedMomentsSection(micrositeContent.microsite.show_featured_moments_section ?? true);
+        setShowGallerySection(micrositeContent.microsite.show_gallery_section ?? true);
+        setShowLivePhotosSection(micrositeContent.microsite.show_live_photos_section ?? true);
+        setShowGuestUploadSection(micrositeContent.microsite.show_guest_upload_section ?? true);
         setHomeSaveState("idle");
         setHomeSaveMessage("No unsaved changes.");
         setRsvpEmailEnabled(micrositeContent.microsite.rsvp_email_notifications_enabled ?? true);
@@ -601,6 +637,23 @@ export default function CoupleDashboardPage({
       setStatus(err instanceof Error ? err.message : "Failed to upload hero media");
     } finally {
       setIsUploadingHeroMedia(false);
+    }
+  }
+
+  async function handleUploadSong(file: File | null) {
+    if (!file) return;
+    try {
+      setIsUploadingSong(true);
+      const result = await coupleUploadAsset(file, { micrositeId: micrositeId ?? undefined });
+      setBackgroundSongUrl(result.url);
+      if (!backgroundSongTitle.trim()) {
+        setBackgroundSongTitle(file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim());
+      }
+      setStatus("Background song uploaded.");
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : "Failed to upload song");
+    } finally {
+      setIsUploadingSong(false);
     }
   }
 
@@ -1147,6 +1200,54 @@ export default function CoupleDashboardPage({
 
                 <section className="space-y-3">
                   <div>
+                    <h3 className="text-lg font-serif text-white/90">Background Song</h3>
+                    <p className="text-sm text-white/55">Optional. If a song is added, guests can play it from the microsite.</p>
+                  </div>
+                  <label className="block text-sm text-white/80 space-y-1">
+                    <span>Song Title</span>
+                    <input
+                      value={backgroundSongTitle}
+                      onChange={(event) => setBackgroundSongTitle(event.target.value)}
+                      className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2"
+                      placeholder="Perfect"
+                    />
+                  </label>
+                  <label className="block text-sm text-white/80 space-y-1">
+                    <span>Song URL</span>
+                    <input
+                      value={backgroundSongUrl}
+                      onChange={(event) => setBackgroundSongUrl(event.target.value)}
+                      className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2"
+                      placeholder="Upload an audio file or paste a direct link"
+                    />
+                  </label>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label className="inline-flex cursor-pointer items-center">
+                      <input
+                        type="file"
+                        accept=".mp3,.wav,.m4a,.aac,.ogg,audio/*"
+                        className="hidden"
+                        onChange={(event) => void handleUploadSong(event.target.files?.[0] || null)}
+                      />
+                      <span className="rounded-full border border-[rgba(212,175,55,0.45)] px-5 py-3 text-sm uppercase tracking-[0.12em] text-white transition hover:bg-[rgba(212,175,55,0.12)]">
+                        {isUploadingSong ? "Uploading Song..." : "Upload Song"}
+                      </span>
+                    </label>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        setBackgroundSongTitle("");
+                        setBackgroundSongUrl("");
+                      }}
+                    >
+                      Clear Song
+                    </Button>
+                  </div>
+                </section>
+
+                <section className="space-y-3">
+                  <div>
                     <h3 className="text-lg font-serif text-white/90">Position Controls</h3>
                     <p className="text-sm text-white/55">Adjust each portrait to frame faces correctly on desktop and mobile.</p>
                   </div>
@@ -1272,6 +1373,35 @@ export default function CoupleDashboardPage({
                       <span>Hero Subheading</span>
                       <textarea value={quoteText} onChange={(event) => setQuoteText(event.target.value)} className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2 min-h-24" />
                     </label>
+                  </div>
+                  <div className="space-y-3">
+                    <div>
+                      <h3 className="text-lg font-serif text-white/90">Section Visibility</h3>
+                      <p className="text-sm text-white/55">Choose which media sections are visible on the guest microsite.</p>
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                      {[
+                        { label: "Family", enabled: showFamilySection, setEnabled: setShowFamilySection },
+                        { label: "Featured Moments", enabled: showFeaturedMomentsSection, setEnabled: setShowFeaturedMomentsSection },
+                        { label: "Gallery", enabled: showGallerySection, setEnabled: setShowGallerySection },
+                        { label: "Live Photos from the Wedding", enabled: showLivePhotosSection, setEnabled: setShowLivePhotosSection },
+                        { label: "Guest Photo Upload", enabled: showGuestUploadSection, setEnabled: setShowGuestUploadSection },
+                      ].map((section) => (
+                        <div key={section.label} className="rounded-xl border border-white/10 bg-[var(--surface)] p-4 space-y-3">
+                          <div className="flex items-start justify-between gap-3">
+                            <div>
+                              <p className="text-sm text-white/88">{section.label}</p>
+                              <p className="text-xs uppercase tracking-[0.14em] text-white/45">
+                                Status: {section.enabled ? "Enabled" : "Disabled"}
+                              </p>
+                            </div>
+                            <Button type="button" variant="outline" onClick={() => section.setEnabled((current) => !current)}>
+                              {section.enabled ? "Disable" : "Enable"}
+                            </Button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 </section>
                 <div className="flex flex-wrap items-center justify-end gap-3 border-t border-white/10 pt-4">
