@@ -5,6 +5,7 @@ import { CalendarDays, MapPin } from "lucide-react";
 
 import { Button } from "@/components/ui/Button";
 import { SectionWrapper } from "@/components/ui/SectionWrapper";
+import { getLocalUploadFallbackUrl, resolveAssetUrl } from "@/lib/assetUrl";
 
 export type EventCard = {
   title: string;
@@ -134,7 +135,9 @@ export function EventsSection({
               const gcalUrl = makeGoogleCalendarLink(item, location);
               const display = formatEventDate(item.startsAtIso);
               const badge = eventBadge(item.eventType, item.title);
-              const visual = item.coverImageUrl || eventIllustration(item.title || "wedding");
+              const visual = item.coverImageUrl
+                ? (resolveAssetUrl(item.coverImageUrl) || getLocalUploadFallbackUrl(item.coverImageUrl) || item.coverImageUrl)
+                : eventIllustration(item.title || "wedding");
               const countdown = formatCountdown(item.startsAtIso);
 
               return (
@@ -153,6 +156,12 @@ export function EventsSection({
                           src={visual}
                           alt={`${item.title || "Wedding"} illustration`}
                           onClick={() => onImagePreview?.(visual, `${item.title || "Wedding"} illustration`)}
+                          onError={(event) => {
+                            const fallback = eventIllustration(item.title || "wedding");
+                            if (event.currentTarget.src !== fallback) {
+                              event.currentTarget.src = fallback;
+                            }
+                          }}
                           className="h-[110px] w-[110px] rounded-2xl object-cover transition-transform duration-300 hover:scale-[1.05] md:h-[180px] md:w-[180px]"
                         />
                       </div>

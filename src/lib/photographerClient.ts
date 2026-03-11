@@ -50,6 +50,15 @@ export async function photographerRefresh(): Promise<{ ok: boolean }> {
   return internalFetch<{ ok: boolean }>("/api/photographer/auth/refresh", { method: "POST" }, false);
 }
 
+export async function photographerChangePassword(currentPassword: string, newPassword: string): Promise<string> {
+  const response = await internalFetch<{ detail: string }>("/api/photographer/auth/change-password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+  });
+  return response.detail;
+}
+
 export async function photographerGetMe(): Promise<ApiUser> {
   return internalFetch<ApiUser>("/api/photographer/auth/me");
 }

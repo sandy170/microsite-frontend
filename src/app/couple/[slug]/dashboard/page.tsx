@@ -5,8 +5,10 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, Download, Folder } from "lucide-react";
 
 import { Button } from "@/components/ui/Button";
+import { PortalSettingsMenu } from "@/components/ui/PortalSettingsMenu";
 import {
   coupleApproveWish,
+  coupleChangePassword,
   coupleCreateEvent,
   coupleCreateGallery,
   coupleDeleteEvent,
@@ -103,27 +105,25 @@ function emptyEventSummary(): EventSummary {
 function summarizeRsvps(rows: ApiRsvp[]): GuestRsvpSummary[] {
   const byGuest = new Map<number, GuestRsvpSummary>();
   for (const row of rows) {
-    const current = byGuest.get(row.guest_id) || {
-      guest_id: row.guest_id,
-      guest_name: row.guest_name || "",
-      guest_email: row.guest_email || "",
-      guest_phone: row.guest_phone || "",
+    const current = byGuest.get(row.id) || {
+      guest_id: row.id,
+      guest_name: row.full_name || "",
+      guest_email: row.email || "",
+      guest_phone: row.phone || "",
       haldi: emptyEventSummary(),
       wedding: emptyEventSummary(),
-      note: row.note || "",
+      note: row.message || "",
     };
-    const eventName = row.event_name.trim().toLowerCase();
-    const target = eventName.includes("haldi") ? current.haldi : eventName.includes("wedding") ? current.wedding : null;
-    if (target) {
-      target.attending = row.attending;
-      target.adults = row.adults_count;
-      target.kids = row.kids_count;
+    for (const event of row.events) {
+      const eventName = (event.event_title || "").trim().toLowerCase();
+      const target = eventName.includes("haldi") ? current.haldi : eventName.includes("wedding") ? current.wedding : null;
+      if (target) {
+        target.attending = row.attending;
+        target.adults = event.adults;
+        target.kids = event.kids;
+      }
     }
-    if (!current.guest_name && row.guest_name) current.guest_name = row.guest_name;
-    if (!current.guest_email && row.guest_email) current.guest_email = row.guest_email;
-    if (!current.guest_phone && row.guest_phone) current.guest_phone = row.guest_phone;
-    if (!current.note && row.note) current.note = row.note;
-    byGuest.set(row.guest_id, current);
+    byGuest.set(row.id, current);
   }
   return Array.from(byGuest.values());
 }
@@ -207,6 +207,8 @@ export default function CoupleDashboardPage({
   const [isPublic, setIsPublic] = useState(true);
   const [downloadPolicy, setDownloadPolicy] = useState<"guests" | "none" | "couple_only">("guests");
   const [storyText, setStoryText] = useState("");
+  const [weddingDateValue, setWeddingDateValue] = useState("");
+  const [locationText, setLocationText] = useState("");
   const [heroImageUrl, setHeroImageUrl] = useState("");
   const [heroVideoUrl, setHeroVideoUrl] = useState("");
   const [brideName, setBrideName] = useState("");
@@ -266,6 +268,8 @@ export default function CoupleDashboardPage({
   const homeDraftPayload = useMemo(() => ({
     bride_name: brideName,
     groom_name: groomName,
+    wedding_date: weddingDateValue ? `${weddingDateValue}T11:00:00` : null,
+    location: locationText,
     hero_image_url: heroImageUrl,
     hero_video_url: heroVideoUrl,
     bride_image_url: brideImageUrl,
@@ -282,6 +286,8 @@ export default function CoupleDashboardPage({
   }), [
     brideName,
     groomName,
+    weddingDateValue,
+    locationText,
     heroImageUrl,
     heroVideoUrl,
     brideImageUrl,
@@ -301,6 +307,8 @@ export default function CoupleDashboardPage({
     return {
       bride_name: content.couple.bride_name || "",
       groom_name: content.couple.groom_name || "",
+      wedding_date: content.microsite.wedding_date ? content.microsite.wedding_date.slice(0, 19) : null,
+      location: content.microsite.location || "",
       hero_image_url: content.microsite.hero_image_url || "",
       hero_video_url: content.microsite.hero_video_url || "",
       bride_image_url: content.couple.bride_image_url || "",
@@ -312,8 +320,8 @@ export default function CoupleDashboardPage({
       groom_image_focus_y: content.couple.groom_image_focus_y ?? 50,
       groom_image_zoom: content.couple.groom_image_zoom ?? 100,
       story: content.couple.story || "",
-      hero_title: content.microsite.hero_title || "Two hearts, one celebration.",
-      hero_subtitle: content.microsite.hero_subtitle || "Two souls with but a single thought, two hearts that beat as one.",
+      hero_title: content.microsite.hero_title || "Two Hearts. One Journey.",
+      hero_subtitle: content.microsite.hero_subtitle || "Two souls with but a single thought,\ntwo hearts that beat as one.",
     };
   }, [content]);
   const hasUnsavedHomeChanges = useMemo(
@@ -324,7 +332,10 @@ export default function CoupleDashboardPage({
     const counts: Record<string, number> = {};
     for (const row of rsvps) {
       if (!row.attending) continue;
-      counts[row.event_name.trim().toLowerCase()] = (counts[row.event_name.trim().toLowerCase()] || 0) + Math.max(row.guest_count || 0, row.adults_count + row.kids_count);
+      for (const event of row.events) {
+        const eventName = (event.event_title || "").trim().toLowerCase();
+        counts[eventName] = (counts[eventName] || 0) + event.adults + event.kids;
+      }
     }
     return counts;
   }, [rsvps]);
@@ -372,10 +383,12 @@ export default function CoupleDashboardPage({
         setGroomImageFocusY(micrositeContent.couple.groom_image_focus_y ?? 50);
         setGroomImageZoom(micrositeContent.couple.groom_image_zoom ?? 100);
         setStoryText(micrositeContent.couple.story || "");
+        setWeddingDateValue(micrositeContent.microsite.wedding_date ? micrositeContent.microsite.wedding_date.slice(0, 10) : "");
+        setLocationText(micrositeContent.microsite.location || "");
         setHeroImageUrl(micrositeContent.microsite.hero_image_url || "");
         setHeroVideoUrl(micrositeContent.microsite.hero_video_url || "");
-        setQuoteTagline(micrositeContent.microsite.hero_title || "Two hearts, one celebration.");
-        setQuoteText(micrositeContent.microsite.hero_subtitle || "Two souls with but a single thought, two hearts that beat as one.");
+        setQuoteTagline(micrositeContent.microsite.hero_title || "Two Hearts. One Journey.");
+        setQuoteText(micrositeContent.microsite.hero_subtitle || "Two souls with but a single thought,\ntwo hearts that beat as one.");
         setHomeSaveState("idle");
         setHomeSaveMessage("No unsaved changes.");
         setRsvpEmailEnabled(micrositeContent.microsite.rsvp_email_notifications_enabled ?? true);
@@ -838,6 +851,10 @@ export default function CoupleDashboardPage({
     router.push("/couple/login");
   }
 
+  async function handleChangePassword(currentPassword: string, newPassword: string) {
+    return coupleChangePassword(currentPassword, newPassword);
+  }
+
   function handleExportCsv() {
     const blob = new Blob([buildCsv(rsvpSummaryRows, visibleColumns)], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -876,24 +893,34 @@ export default function CoupleDashboardPage({
     controls: ReactNode
   ) {
     return (
-      <div className="space-y-3 rounded-xl border border-white/10 bg-[var(--surface)] p-4">
-        <p className="text-xs uppercase tracking-[0.16em] text-white/55">{label} frame preview</p>
-        <div className="h-72 overflow-hidden rounded-lg border border-white/10 bg-black/20">
-          {imageUrl ? (
-            <img
-              src={resolveAssetUrl(imageUrl)}
-              alt={`${label} preview`}
-              className="h-full w-full object-cover"
-              style={{
-                objectPosition: `${focusX}% ${focusY}%`,
-                transform: `scale(${zoom / 100})`,
-              }}
-            />
-          ) : (
-            <div className="flex h-full items-center justify-center text-sm text-white/40">Upload an image first</div>
-          )}
+      <div className="space-y-3">
+        <article className="group mx-auto w-full max-w-[280px] border border-[var(--border)] rounded-xl p-4 bg-[var(--card)] text-center space-y-3">
+          <p className="text-xs uppercase tracking-[0.16em] text-white/55 text-left">{label} frame preview</p>
+          <div className="mx-auto h-72 w-full max-w-[252px] overflow-hidden rounded-lg border border-white/10 bg-black/20">
+            {imageUrl ? (
+              <img
+                src={resolveAssetUrl(imageUrl)}
+                alt={`${label} preview`}
+                className="h-full w-full object-cover"
+                style={{
+                  objectPosition: `${focusX}% ${focusY}%`,
+                  transform: `scale(${zoom / 100})`,
+                }}
+              />
+            ) : (
+              <div className="flex h-full items-center justify-center text-sm text-white/40">Upload an image first</div>
+            )}
+          </div>
+          <p className="text-sm uppercase tracking-[0.14em] text-white/55">
+            {label.toLowerCase().includes("groom") ? "The Groom" : "The Bride"}
+          </p>
+          <h3 className="text-2xl font-serif text-white/90 opacity-90">
+            {label.toLowerCase().includes("groom") ? groomName || "Groom Name" : brideName || "Bride Name"}
+          </h3>
+        </article>
+        <div className="rounded-xl border border-white/10 bg-[var(--surface)] p-4">
+          {controls}
         </div>
-        {controls}
       </div>
     );
   }
@@ -982,8 +1009,8 @@ export default function CoupleDashboardPage({
               <a href={micrositeUrl} target="_blank" rel="noreferrer">
                 <Button variant="outline" type="button">Preview Microsite</Button>
               </a>
-              <Button variant="outline" onClick={handleLogout}>Logout</Button>
-            </div>
+                <PortalSettingsMenu onChangePassword={handleChangePassword} onLogout={handleLogout} />
+              </div>
           </div>
           <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end">
             {TAB_GROUPS.map((group, groupIndex) => (
@@ -1078,12 +1105,16 @@ export default function CoupleDashboardPage({
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <label className="block text-sm text-white/80 space-y-1">
                       <span>Groom Photo</span>
-                      <input value={groomImageUrl} onChange={(event) => setGroomImageUrl(event.target.value)} className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2" />
+                      <div className="rounded-md border border-white/10 bg-[var(--surface)] px-3 py-2 text-sm text-white/60">
+                        {groomImageUrl ? "Custom photo uploaded" : "Using default/previous photo"}
+                      </div>
                       <input type="file" accept=".jpg,.jpeg,.png,.webp" onChange={(event) => void handleUploadIntroImage("groom", event.target.files?.[0] || null)} className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2" disabled={isUploadingGroomImage} />
                     </label>
                     <label className="block text-sm text-white/80 space-y-1">
                       <span>Bride Photo</span>
-                      <input value={brideImageUrl} onChange={(event) => setBrideImageUrl(event.target.value)} className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2" />
+                      <div className="rounded-md border border-white/10 bg-[var(--surface)] px-3 py-2 text-sm text-white/60">
+                        {brideImageUrl ? "Custom photo uploaded" : "Using default/previous photo"}
+                      </div>
                       <input type="file" accept=".jpg,.jpeg,.png,.webp" onChange={(event) => void handleUploadIntroImage("bride", event.target.files?.[0] || null)} className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2" disabled={isUploadingBrideImage} />
                     </label>
                   </div>
@@ -1097,11 +1128,15 @@ export default function CoupleDashboardPage({
                   <div className="grid grid-cols-1 gap-4">
                     <label className="block text-sm text-white/80 space-y-1">
                       <span>Hero Background Image</span>
-                      <input value={heroImageUrl} onChange={(event) => setHeroImageUrl(event.target.value)} className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2" />
+                      <div className="rounded-md border border-white/10 bg-[var(--surface)] px-3 py-2 text-sm text-white/60">
+                        {heroImageUrl ? "Custom background image uploaded" : "Using default background image"}
+                      </div>
                     </label>
                     <label className="block text-sm text-white/80 space-y-1">
                       <span>Hero Background Video</span>
-                      <input value={heroVideoUrl} onChange={(event) => setHeroVideoUrl(event.target.value)} className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2" />
+                      <div className="rounded-md border border-white/10 bg-[var(--surface)] px-3 py-2 text-sm text-white/60">
+                        {heroVideoUrl ? "Custom background video uploaded" : "Using default background video"}
+                      </div>
                     </label>
                     <label className="block text-sm text-white/80 space-y-1">
                       <span>Upload Hero Image or Video</span>
@@ -1214,17 +1249,27 @@ export default function CoupleDashboardPage({
                     <h3 className="text-lg font-serif text-white/90">Story</h3>
                     <p className="text-sm text-white/55">Paragraphs and line breaks are preserved on the microsite.</p>
                   </div>
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <label className="block text-sm text-white/80 space-y-1">
+                      <span>Wedding Date</span>
+                      <input type="date" value={weddingDateValue} onChange={(event) => setWeddingDateValue(event.target.value)} className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2" />
+                    </label>
+                    <label className="block text-sm text-white/80 space-y-1">
+                      <span>Location</span>
+                      <input value={locationText} onChange={(event) => setLocationText(event.target.value)} className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2" />
+                    </label>
+                  </div>
                   <label className="block text-sm text-white/80 space-y-1">
                     <span>Our Story</span>
                     <textarea value={storyText} onChange={(event) => setStoryText(event.target.value)} className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2 min-h-32" />
                   </label>
                   <div className="grid grid-cols-1 gap-4">
                     <label className="block text-sm text-white/80 space-y-1">
-                      <span>Story Heading</span>
+                      <span>Hero Heading</span>
                       <input value={quoteTagline} onChange={(event) => setQuoteTagline(event.target.value)} className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2" />
                     </label>
                     <label className="block text-sm text-white/80 space-y-1">
-                      <span>Quote</span>
+                      <span>Hero Subheading</span>
                       <textarea value={quoteText} onChange={(event) => setQuoteText(event.target.value)} className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2 min-h-24" />
                     </label>
                   </div>

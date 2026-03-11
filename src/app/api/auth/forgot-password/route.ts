@@ -6,7 +6,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const payload = (await request.json()) as { email: string };
   const backendResponse = await backendFetch("/api/auth/forgot-password", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "x-frontend-origin": request.nextUrl.origin,
+    },
     body: JSON.stringify(payload),
   });
 

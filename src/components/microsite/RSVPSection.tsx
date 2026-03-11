@@ -14,18 +14,18 @@ export function RSVPSection({
   accessCode,
 }: Readonly<{
   micrositeId: number;
-  events: string[];
+  events: Array<{ id: number; title: string }>;
   successMessage?: string;
   accessCode?: string;
 }>) {
-  const eventOptions = events.length > 0 ? events : ["Wedding"];
+  const eventOptions = events.length > 0 ? events : [{ id: 0, title: "Wedding" }];
   const defaultEventCounts = Object.fromEntries(
-    eventOptions.map((eventName) => [eventName, { adults: 1, kids: 0 }])
+    eventOptions.map((eventItem) => [String(eventItem.id), { adults: 1, kids: 0 }])
   );
   const [fullName, setFullName] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [email, setEmail] = useState("");
-  const [selectedEvents, setSelectedEvents] = useState<string[]>([eventOptions[0]]);
+  const [selectedEvents, setSelectedEvents] = useState<number[]>([eventOptions[0].id]);
   const [attending, setAttending] = useState<boolean | null>(null);
   const [eventCounts, setEventCounts] =
     useState<Record<string, { adults: number; kids: number }>>(defaultEventCounts);
@@ -33,12 +33,18 @@ export function RSVPSection({
   const [status, setStatus] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  function toggleEvent(eventName: string) {
+  function toggleEvent(eventId: number) {
     setSelectedEvents((current) =>
-      current.includes(eventName)
-        ? current.filter((item) => item !== eventName)
-        : [...current, eventName]
+      current.includes(eventId)
+        ? current.filter((item) => item !== eventId)
+        : [...current, eventId]
     );
+    setEventCounts((current) => {
+      const key = String(eventId);
+      if (current[key]) return current;
+      const seed = current[String(selectedEvents[0])] || { adults: 1, kids: 0 };
+      return { ...current, [key]: seed };
+    });
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -54,25 +60,26 @@ export function RSVPSection({
     setLoading(true);
     setStatus(null);
     try {
-      await Promise.all(
-        selectedEvents.map((eventName) =>
-          submitRsvp({
-            microsite_id: micrositeId,
-            full_name: fullName.trim(),
-            email: email.trim() || undefined,
-            phone: phoneNumber.trim() || undefined,
-            event_name: eventName,
-            attending,
-            guest_count: attending
-              ? (eventCounts[eventName]?.adults || 0) + (eventCounts[eventName]?.kids || 0)
-              : 0,
-            adults_count: attending ? eventCounts[eventName]?.adults || 0 : 0,
-            kids_count: attending ? eventCounts[eventName]?.kids || 0 : 0,
-            note: note.trim() || undefined,
-            access_code: accessCode,
-          })
-        )
-      );
+      await submitRsvp({
+        microsite_id: micrositeId,
+        full_name: fullName.trim(),
+        email: email.trim() || undefined,
+        phone: phoneNumber.trim() || undefined,
+        attending,
+        message: note.trim() || undefined,
+        access_code: accessCode,
+        events: eventOptions.map((eventItem) => {
+          const key = String(eventItem.id);
+          const counts = eventCounts[key] || { adults: 1, kids: 0 };
+          const selected = selectedEvents.includes(eventItem.id);
+          return {
+            event_id: eventItem.id,
+            selected,
+            adults: attending && selected ? counts.adults : 0,
+            kids: attending && selected ? counts.kids : 0,
+          };
+        }),
+      });
 
       setStatus(
         attending
@@ -85,7 +92,7 @@ export function RSVPSection({
       setNote("");
       setEventCounts(defaultEventCounts);
       setAttending(null);
-      setSelectedEvents([eventOptions[0]]);
+      setSelectedEvents([eventOptions[0].id]);
     } catch (err) {
       const message = err instanceof Error ? err.message : "RSVP submission failed";
       if (message.includes("500")) {
@@ -183,20 +190,20 @@ export function RSVPSection({
                     <fieldset className="space-y-2">
                       <legend className="text-sm text-white/80">Events selection</legend>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {eventOptions.map((eventName) => (
+                        {eventOptions.map((eventItem) => (
                           <div
-                            key={eventName}
+                            key={eventItem.id}
                             className="rounded-md border border-white/15 bg-[var(--surface)] px-3 py-2 text-sm space-y-3"
                           >
                             <label className="flex items-center gap-2">
                               <input
                                 type="checkbox"
-                                checked={selectedEvents.includes(eventName)}
-                                onChange={() => toggleEvent(eventName)}
+                                checked={selectedEvents.includes(eventItem.id)}
+                                onChange={() => toggleEvent(eventItem.id)}
                               />
-                              <span>{eventName}</span>
+                              <span>{eventItem.title}</span>
                             </label>
-                            {selectedEvents.includes(eventName) ? (
+                            {selectedEvents.includes(eventItem.id) ? (
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                 <label className="text-sm text-white/80 block">
                                   <span className="block mb-1">Adults</span>
@@ -204,13 +211,13 @@ export function RSVPSection({
                                     type="number"
                                     min={0}
                                     max={10}
-                                    value={eventCounts[eventName]?.adults ?? 1}
+                                    value={eventCounts[String(eventItem.id)]?.adults ?? 1}
                                     onChange={(e) =>
                                       setEventCounts((current) => ({
                                         ...current,
-                                        [eventName]: {
+                                        [String(eventItem.id)]: {
                                           adults: Number(e.target.value || 0),
-                                          kids: current[eventName]?.kids ?? 0,
+                                          kids: current[String(eventItem.id)]?.kids ?? 0,
                                         },
                                       }))
                                     }
@@ -224,12 +231,12 @@ export function RSVPSection({
                                     type="number"
                                     min={0}
                                     max={10}
-                                    value={eventCounts[eventName]?.kids ?? 0}
+                                    value={eventCounts[String(eventItem.id)]?.kids ?? 0}
                                     onChange={(e) =>
                                       setEventCounts((current) => ({
                                         ...current,
-                                        [eventName]: {
-                                          adults: current[eventName]?.adults ?? 1,
+                                        [String(eventItem.id)]: {
+                                          adults: current[String(eventItem.id)]?.adults ?? 1,
                                           kids: Number(e.target.value || 0),
                                         },
                                       }))

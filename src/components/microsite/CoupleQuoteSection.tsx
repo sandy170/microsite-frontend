@@ -5,8 +5,8 @@ import { motion } from "framer-motion";
 import { SectionWrapper } from "@/components/ui/SectionWrapper";
 
 export function CoupleQuoteSection({
-  tagline = "Two hearts, one celebration.",
-  quote = "Two souls with but a single thought, two hearts that beat as one.",
+  tagline = "Two Hearts. One Journey.",
+  quote = "Two souls with but a single thought,\ntwo hearts that beat as one.",
 }: Readonly<{
   tagline?: string;
   quote?: string;

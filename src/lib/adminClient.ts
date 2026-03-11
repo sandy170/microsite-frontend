@@ -1,4 +1,4 @@
-import type { ApiAnnouncement, ApiGallery, ApiImage, ApiMicrositeContent, ApiRsvp, ApiUser, ApiWish } from "@/lib/api";
+import type { ApiAnnouncement, ApiCouple, ApiGallery, ApiImage, ApiMicrosite, ApiMicrositeContent, ApiPhotographer, ApiRsvp, ApiUser, ApiWish } from "@/lib/api";
 import type { ApiGalleryInteractionState } from "@/lib/api";
 
 async function parseError(response: Response): Promise<string> {
@@ -51,6 +51,15 @@ export async function adminRefresh(): Promise<{ ok: boolean }> {
   return internalFetch<{ ok: boolean }>("/api/admin/auth/refresh", { method: "POST" }, false);
 }
 
+export async function adminChangePassword(currentPassword: string, newPassword: string): Promise<string> {
+  const response = await internalFetch<{ detail: string }>("/api/admin/auth/change-password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+  });
+  return response.detail;
+}
+
 export async function adminGetMe(): Promise<ApiUser> {
   return internalFetch<ApiUser>("/api/admin/auth/me");
 }
@@ -61,6 +70,64 @@ export async function adminGetMicrositeContent(slug: string): Promise<ApiMicrosi
   } catch {
     return null;
   }
+}
+
+export async function adminListPhotographers(): Promise<ApiPhotographer[]> {
+  return internalFetch<ApiPhotographer[]>("/api/admin/backend/photographers");
+}
+
+export async function adminCreatePhotographer(payload: {
+  name: string;
+  slug: string;
+  email: string;
+  is_active?: boolean;
+}): Promise<ApiPhotographer> {
+  return internalFetch<ApiPhotographer>("/api/admin/backend/photographers", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: payload.name,
+      slug: payload.slug,
+      email: payload.email,
+      is_active: payload.is_active ?? true,
+    }),
+  });
+}
+
+export async function adminListCouples(): Promise<ApiCouple[]> {
+  return internalFetch<ApiCouple[]>("/api/admin/backend/microsites/couples/list");
+}
+
+export async function adminCreateCouple(payload: {
+  bride_name: string;
+  groom_name: string;
+}): Promise<ApiCouple> {
+  return internalFetch<ApiCouple>("/api/admin/backend/microsites/couples", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      bride_name: payload.bride_name,
+      groom_name: payload.groom_name,
+    }),
+  });
+}
+
+export async function adminCreateMicrosite(payload: {
+  slug: string;
+  photographer_id: number;
+  couple_id: number;
+  is_public?: boolean;
+}): Promise<ApiMicrosite> {
+  return internalFetch<ApiMicrosite>("/api/admin/backend/microsites", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      slug: payload.slug,
+      photographer_id: payload.photographer_id,
+      couple_id: payload.couple_id,
+      is_public: payload.is_public ?? true,
+    }),
+  });
 }
 
 export async function adminListRsvps(micrositeId: number): Promise<ApiRsvp[]> {

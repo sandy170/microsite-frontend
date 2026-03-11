@@ -145,11 +145,16 @@ export function MicrositeExperience({
     ? new Intl.DateTimeFormat("en-US", {
         month: "long",
         day: "numeric",
+      }).format(new Date(content.microsite.wedding_date)).replace(",", "") +
+      " • " +
+      new Intl.DateTimeFormat("en-US", {
         year: "numeric",
       }).format(new Date(content.microsite.wedding_date))
     : "Wedding date coming soon";
-  const location = content.microsite.location || "Location to be announced";
-  const story = content.couple.story || "Their story will be shared here soon.";
+  const location = content.microsite.location || "Venue To Be Announced";
+  const story =
+    content.couple.story ||
+    "Every love story is beautiful,\nbut theirs is just beginning.\n\nTheir story will be shared here soon.";
   const events = content.events.map((event) => ({
     title: event.title,
     eventType: event.event_type,
@@ -187,7 +192,12 @@ export function MicrositeExperience({
         groomImageZoom={content.couple.groom_image_zoom}
         onImagePreview={openImagePreview}
       />
-      <StorySection story={story} coupleNames={coupleNames} />
+      <StorySection
+        story={story}
+        heroHeading={content.microsite.hero_title || undefined}
+        coupleNames={coupleNames}
+        storyQuote={content.microsite.hero_subtitle || undefined}
+      />
       <EventsSection events={events} location={location} onImagePreview={openImagePreview} />
       <FamilySlideshowSection images={allImages} onImagePreview={openImagePreview} />
       <FeaturedMomentsCarousel images={allImages} onImagePreview={openImagePreview} />
@@ -205,7 +215,7 @@ export function MicrositeExperience({
       <GuestPhotoUploadSection micrositeId={content.microsite.id} accessCode={accessCode || undefined} />
       <RSVPSection
         micrositeId={content.microsite.id}
-        events={content.events.map((event) => event.title)}
+        events={content.events.map((event) => ({ id: event.id, title: event.title }))}
         successMessage={content.microsite.rsvp_confirmation_body}
         accessCode={accessCode || undefined}
       />

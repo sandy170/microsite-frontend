@@ -4,7 +4,9 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/Button";
+import { PortalSettingsMenu } from "@/components/ui/PortalSettingsMenu";
 import {
+  photographerChangePassword,
   photographerCreateGallery,
   photographerGetMicrositeContent,
   photographerGetMe,
@@ -155,6 +157,10 @@ export default function PhotographerDashboardPage() {
     router.push("/photographer/login");
   }
 
+  async function handleChangePassword(currentPassword: string, newPassword: string) {
+    return photographerChangePassword(currentPassword, newPassword);
+  }
+
   return (
     <main className="min-h-screen bg-[var(--background)] text-white px-6 py-8 md:px-12">
       <div className="max-w-6xl mx-auto space-y-8">
@@ -166,7 +172,7 @@ export default function PhotographerDashboardPage() {
               Logged in as {user?.full_name || "loading..."} ({user?.role || "unknown"})
             </p>
           </div>
-          <Button variant="outline" onClick={handleLogout}>Logout</Button>
+          <PortalSettingsMenu onChangePassword={handleChangePassword} onLogout={handleLogout} />
         </header>
 
         {status ? <div className="border border-[var(--border)] rounded-lg px-4 py-3 text-sm bg-[var(--surface)]">{status}</div> : null}

@@ -97,7 +97,7 @@ export function HeroSection({
             </motion.div>
 
             {/* Dark Overlay Layer */}
-            <div className="absolute inset-0 z-10 bg-gradient-to-b from-black/55 via-black/65 to-black/80" />
+            <div className="absolute inset-0 z-10 bg-[linear-gradient(180deg,rgba(0,0,0,0.64)_0%,rgba(0,0,0,0.46)_42%,rgba(0,0,0,0.74)_100%)]" />
             <div className="absolute inset-0 z-10 opacity-[0.08] mix-blend-soft-light bg-[radial-gradient(circle_at_center,white_0,transparent_55%)]" />
             <div
                 className="absolute inset-0 z-10 pointer-events-none opacity-[0.08]"
@@ -123,14 +123,14 @@ export function HeroSection({
 
                 {/* Couple Names - Animation 2 */}
                 <motion.h1
-                    className="font-serif text-[42px] md:text-[56px] lg:text-[72px] tracking-[0.06em] font-normal uppercase"
+                    className="font-serif text-[42px] md:text-[56px] lg:text-[72px] tracking-[0.15em] font-normal uppercase"
                     variants={fadeUpVariant}
                     initial="hidden"
                     animate="visible"
                     transition={{ delay: 0.4 }}
                 >
                     <span className="block">{nameA || coupleNames}</span>
-                    {nameB ? <span className="block text-[30px] md:text-[36px] lg:text-[44px] tracking-[0.28em] my-2">&</span> : null}
+                    {nameB ? <span className="block text-[34px] md:text-[40px] lg:text-[46px] italic tracking-[0.1em] my-3 opacity-85">&</span> : null}
                     {nameB ? <span className="block">{nameB}</span> : null}
                 </motion.h1>
 
@@ -138,13 +138,13 @@ export function HeroSection({
 
                 {/* Wedding Details - Animation 3 */}
                 <motion.div
-                    className="flex flex-col items-center gap-2 font-sans tracking-widest text-sm md:text-base text-gray-200 uppercase"
+                    className="flex flex-col items-center gap-2 font-sans text-sm md:text-base text-gray-200"
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 1, delay: 0.7, ease: [0.16, 1, 0.3, 1] as const }}
                 >
-                    <p>{weddingDate}</p>
-                    <p>{location}</p>
+                    <p className="uppercase tracking-[0.32em]">{weddingDate}</p>
+                    <p className="tracking-[0.08em]">{location}</p>
                     <p className="pt-4 text-[13px] tracking-[0.12em] text-white/75 normal-case">Join us as we celebrate our wedding</p>
                 </motion.div>
 
@@ -159,8 +159,8 @@ export function HeroSection({
                     className="flex flex-wrap items-center justify-center gap-3"
                 >
                     <Button
-                        variant="secondary"
-                        className="px-10 py-4 border border-white/20"
+                        variant="outline"
+                        className="px-10 py-4"
                         onClick={() => {
                             document.getElementById('events')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                         }}
@@ -168,7 +168,7 @@ export function HeroSection({
                         View Events
                     </Button>
                     <Button
-                        variant="outline"
+                        variant="primary"
                         className="px-10 py-4"
                         onClick={() => {
                             document.getElementById('rsvp')?.scrollIntoView({ behavior: 'smooth', block: 'start' });

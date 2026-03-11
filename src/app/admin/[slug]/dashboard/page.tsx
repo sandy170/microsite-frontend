@@ -4,14 +4,21 @@ import { FormEvent, use, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/Button";
+import { PortalSettingsMenu } from "@/components/ui/PortalSettingsMenu";
 import {
   adminApproveWish,
+  adminChangePassword,
+  adminCreateCouple,
   adminCreateGallery,
+  adminCreateMicrosite,
+  adminCreatePhotographer,
   adminGetMe,
   adminGetInteractionState,
   adminGetMicrositeContent,
+  adminListCouples,
   adminListGalleries,
   adminListImages,
+  adminListPhotographers,
   adminListRsvps,
   adminListWishes,
   adminLogout,
@@ -23,7 +30,7 @@ import {
   adminUpdateMicrositeVisibility,
   adminUploadImage,
 } from "@/lib/adminClient";
-import type { ApiGallery, ApiImage, ApiMicrositeContent, ApiRsvp, ApiUser, ApiWish } from "@/lib/api";
+import type { ApiCouple, ApiGallery, ApiImage, ApiMicrositeContent, ApiPhotographer, ApiRsvp, ApiUser, ApiWish } from "@/lib/api";
 
 type EventSummary = {
   attending: boolean;
@@ -48,43 +55,33 @@ function emptyEventSummary(): EventSummary {
 function summarizeRsvps(rows: ApiRsvp[]): GuestRsvpSummary[] {
   const byGuest = new Map<number, GuestRsvpSummary>();
   for (const row of rows) {
-    if (!byGuest.has(row.guest_id)) {
-      byGuest.set(row.guest_id, {
-        guest_id: row.guest_id,
-        guest_name: row.guest_name || "",
-        guest_email: row.guest_email || "",
-        guest_phone: row.guest_phone || "",
+    if (!byGuest.has(row.id)) {
+      byGuest.set(row.id, {
+        guest_id: row.id,
+        guest_name: row.full_name || "",
+        guest_email: row.email || "",
+        guest_phone: row.phone || "",
         haldi: emptyEventSummary(),
         wedding: emptyEventSummary(),
-        note: row.note || "",
+        note: row.message || "",
       });
     }
-    const summary = byGuest.get(row.guest_id);
+    const summary = byGuest.get(row.id);
     if (!summary) continue;
 
-    const eventName = row.event_name.trim().toLowerCase();
-    const target = eventName.includes("haldi")
-      ? summary.haldi
-      : eventName.includes("wedding")
-        ? summary.wedding
-        : null;
+    for (const event of row.events) {
+      const eventName = (event.event_title || "").trim().toLowerCase();
+      const target = eventName.includes("haldi")
+        ? summary.haldi
+        : eventName.includes("wedding")
+          ? summary.wedding
+          : null;
 
-    if (target) {
-      target.attending = row.attending;
-      target.adults = row.adults_count;
-      target.kids = row.kids_count;
-    }
-    if (!summary.guest_name && row.guest_name) {
-      summary.guest_name = row.guest_name;
-    }
-    if (!summary.guest_email && row.guest_email) {
-      summary.guest_email = row.guest_email;
-    }
-    if (!summary.guest_phone && row.guest_phone) {
-      summary.guest_phone = row.guest_phone;
-    }
-    if (!summary.note && row.note) {
-      summary.note = row.note;
+      if (target) {
+        target.attending = row.attending;
+        target.adults = event.adults;
+        target.kids = event.kids;
+      }
     }
   }
   return Array.from(byGuest.values());
@@ -99,6 +96,8 @@ export default function AdminDashboardPage({
   const router = useRouter();
   const [user, setUser] = useState<ApiUser | null>(null);
   const [content, setContent] = useState<ApiMicrositeContent | null>(null);
+  const [photographers, setPhotographers] = useState<ApiPhotographer[]>([]);
+  const [couples, setCouples] = useState<ApiCouple[]>([]);
   const [galleries, setGalleries] = useState<ApiGallery[]>([]);
   const [pendingWishes, setPendingWishes] = useState<ApiWish[]>([]);
   const [rsvps, setRsvps] = useState<ApiRsvp[]>([]);
@@ -112,6 +111,14 @@ export default function AdminDashboardPage({
   const [isPublic, setIsPublic] = useState(true);
   const [downloadPolicy, setDownloadPolicy] = useState<"guests" | "none" | "couple_only">("guests");
   const [topLikedPhotos, setTopLikedPhotos] = useState<Array<{ image: ApiImage; likes: number }>>([]);
+  const [setupPhotographerName, setSetupPhotographerName] = useState("");
+  const [setupPhotographerSlug, setSetupPhotographerSlug] = useState("");
+  const [setupPhotographerEmail, setSetupPhotographerEmail] = useState("");
+  const [setupBrideName, setSetupBrideName] = useState("");
+  const [setupGroomName, setSetupGroomName] = useState("");
+  const [micrositeSlugValue, setMicrositeSlugValue] = useState("");
+  const [selectedPhotographerId, setSelectedPhotographerId] = useState<number | null>(null);
+  const [selectedCoupleId, setSelectedCoupleId] = useState<number | null>(null);
   const [photographerEmail, setPhotographerEmail] = useState("");
   const [photographerName, setPhotographerName] = useState("");
   const [photographerPassword, setPhotographerPassword] = useState("");
@@ -128,6 +135,17 @@ export default function AdminDashboardPage({
   }, [content, slug]);
   const rsvpSummaryRows = useMemo(() => summarizeRsvps(rsvps), [rsvps]);
 
+  async function loadSetupData() {
+    const [photographerRows, coupleRows] = await Promise.all([
+      adminListPhotographers(),
+      adminListCouples(),
+    ]);
+    setPhotographers(photographerRows);
+    setCouples(coupleRows);
+    setSelectedPhotographerId((current) => current ?? photographerRows[0]?.id ?? null);
+    setSelectedCoupleId((current) => current ?? coupleRows[0]?.id ?? null);
+  }
+
   useEffect(() => {
     async function load() {
       try {
@@ -135,8 +153,10 @@ export default function AdminDashboardPage({
           adminGetMe(),
           adminGetMicrositeContent(slug),
         ]);
+        await loadSetupData();
         if (!micrositeContent) {
           setStatus("Microsite not found");
+          setUser(me);
           return;
         }
         setUser(me);
@@ -283,6 +303,66 @@ export default function AdminDashboardPage({
     router.push("/admin/login");
   }
 
+  async function handleChangePassword(currentPassword: string, newPassword: string) {
+    return adminChangePassword(currentPassword, newPassword);
+  }
+
+  async function handleCreatePhotographerProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    try {
+      const created = await adminCreatePhotographer({
+        name: setupPhotographerName.trim(),
+        slug: setupPhotographerSlug.trim(),
+        email: setupPhotographerEmail.trim(),
+      });
+      await loadSetupData();
+      setSelectedPhotographerId(created.id);
+      setSetupPhotographerName("");
+      setSetupPhotographerSlug("");
+      setSetupPhotographerEmail("");
+      setStatus(`Photographer profile created: ${created.name}`);
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : "Failed to create photographer profile");
+    }
+  }
+
+  async function handleCreateCoupleProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    try {
+      const created = await adminCreateCouple({
+        bride_name: setupBrideName.trim(),
+        groom_name: setupGroomName.trim(),
+      });
+      await loadSetupData();
+      setSelectedCoupleId(created.id);
+      setSetupBrideName("");
+      setSetupGroomName("");
+      setStatus(`Couple profile created: ${created.bride_name} & ${created.groom_name}`);
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : "Failed to create couple profile");
+    }
+  }
+
+  async function handleCreateMicrosite(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedPhotographerId || !selectedCoupleId) {
+      setStatus("Select both a photographer and a couple before creating a microsite.");
+      return;
+    }
+    try {
+      const created = await adminCreateMicrosite({
+        slug: micrositeSlugValue.trim(),
+        photographer_id: selectedPhotographerId,
+        couple_id: selectedCoupleId,
+        is_public: true,
+      });
+      setStatus(`Microsite created: ${created.slug}`);
+      router.push(`/admin/${created.slug}/dashboard`);
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : "Failed to create microsite");
+    }
+  }
+
   async function handleCreatePhotographerAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!content) return;
@@ -356,9 +436,7 @@ export default function AdminDashboardPage({
               Logged in as {user?.full_name || "loading..."} ({user?.role || "unknown"})
             </p>
           </div>
-          <Button variant="outline" onClick={handleLogout}>
-            Logout
-          </Button>
+          <PortalSettingsMenu onChangePassword={handleChangePassword} onLogout={handleLogout} />
         </header>
 
         {status ? (
@@ -366,6 +444,95 @@ export default function AdminDashboardPage({
             {status}
           </div>
         ) : null}
+
+        <section className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+          <form onSubmit={handleCreatePhotographerProfile} className="border border-white/10 rounded-xl p-5 bg-zinc-900/30 space-y-3">
+            <h2 className="text-xl font-serif">Create Photographer Profile</h2>
+            <input
+              value={setupPhotographerName}
+              onChange={(e) => setSetupPhotographerName(e.target.value)}
+              placeholder="Photographer name"
+              className="w-full rounded-md bg-zinc-950 border border-white/20 px-3 py-2"
+              required
+            />
+            <input
+              value={setupPhotographerSlug}
+              onChange={(e) => setSetupPhotographerSlug(e.target.value)}
+              placeholder="Photographer slug"
+              className="w-full rounded-md bg-zinc-950 border border-white/20 px-3 py-2"
+              required
+            />
+            <input
+              value={setupPhotographerEmail}
+              onChange={(e) => setSetupPhotographerEmail(e.target.value)}
+              type="email"
+              placeholder="Photographer email"
+              className="w-full rounded-md bg-zinc-950 border border-white/20 px-3 py-2"
+              required
+            />
+            <p className="text-xs text-white/55">{photographers.length} photographer profiles available</p>
+            <Button type="submit">Create Photographer</Button>
+          </form>
+
+          <form onSubmit={handleCreateCoupleProfile} className="border border-white/10 rounded-xl p-5 bg-zinc-900/30 space-y-3">
+            <h2 className="text-xl font-serif">Create Couple Profile</h2>
+            <input
+              value={setupBrideName}
+              onChange={(e) => setSetupBrideName(e.target.value)}
+              placeholder="Bride name"
+              className="w-full rounded-md bg-zinc-950 border border-white/20 px-3 py-2"
+              required
+            />
+            <input
+              value={setupGroomName}
+              onChange={(e) => setSetupGroomName(e.target.value)}
+              placeholder="Groom name"
+              className="w-full rounded-md bg-zinc-950 border border-white/20 px-3 py-2"
+              required
+            />
+            <p className="text-xs text-white/55">{couples.length} couple profiles available</p>
+            <Button type="submit">Create Couple</Button>
+          </form>
+
+          <form onSubmit={handleCreateMicrosite} className="border border-white/10 rounded-xl p-5 bg-zinc-900/30 space-y-3">
+            <h2 className="text-xl font-serif">Create Microsite</h2>
+            <input
+              value={micrositeSlugValue}
+              onChange={(e) => setMicrositeSlugValue(e.target.value)}
+              placeholder="Microsite slug"
+              className="w-full rounded-md bg-zinc-950 border border-white/20 px-3 py-2"
+              required
+            />
+            <select
+              value={selectedPhotographerId ?? ""}
+              onChange={(e) => setSelectedPhotographerId(Number(e.target.value))}
+              className="w-full rounded-md bg-zinc-950 border border-white/20 px-3 py-2"
+              required
+            >
+              <option value="" disabled>Select photographer</option>
+              {photographers.map((photographer) => (
+                <option key={photographer.id} value={photographer.id}>
+                  {photographer.name} ({photographer.slug})
+                </option>
+              ))}
+            </select>
+            <select
+              value={selectedCoupleId ?? ""}
+              onChange={(e) => setSelectedCoupleId(Number(e.target.value))}
+              className="w-full rounded-md bg-zinc-950 border border-white/20 px-3 py-2"
+              required
+            >
+              <option value="" disabled>Select couple</option>
+              {couples.map((couple) => (
+                <option key={couple.id} value={couple.id}>
+                  {couple.bride_name} & {couple.groom_name}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-white/55">After creation, you will be redirected to that microsite dashboard to invite portal users.</p>
+            <Button type="submit">Create Microsite</Button>
+          </form>
+        </section>
 
         <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <form onSubmit={handleCreatePhotographerAccount} className="border border-white/10 rounded-xl p-5 bg-zinc-900/30 space-y-3">

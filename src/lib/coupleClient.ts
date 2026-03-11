@@ -54,6 +54,15 @@ export async function coupleRefresh(): Promise<{ ok: boolean }> {
   return internalFetch<{ ok: boolean }>("/api/couple/auth/refresh", { method: "POST" }, false);
 }
 
+export async function coupleChangePassword(currentPassword: string, newPassword: string): Promise<string> {
+  const response = await internalFetch<{ detail: string }>("/api/couple/auth/change-password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+  });
+  return response.detail;
+}
+
 export async function coupleGetMe(): Promise<ApiUser> {
   return internalFetch<ApiUser>("/api/couple/auth/me");
 }
@@ -170,6 +179,8 @@ export async function coupleUpdateMicrositeContent(
   slug: string,
   payload: {
     story?: string | null;
+    wedding_date?: string | null;
+    location?: string | null;
     hero_title?: string | null;
     hero_subtitle?: string | null;
     hero_image_url?: string | null;

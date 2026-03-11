@@ -1,5 +1,13 @@
 export type ApiUserRole = "admin" | "photographer" | "couple";
 
+export type ApiPhotographer = {
+  id: number;
+  name: string;
+  slug: string;
+  email: string;
+  is_active: boolean;
+};
+
 export type ApiUser = {
   id: number;
   email: string;
@@ -136,16 +144,19 @@ export type ApiGuest = {
 
 export type ApiRsvp = {
   id: number;
-  guest_id: number;
-  guest_name?: string | null;
-  guest_email?: string | null;
-  guest_phone?: string | null;
-  event_name: string;
+  microsite_id: number;
+  full_name: string;
+  phone: string | null;
+  email: string | null;
   attending: boolean;
-  guest_count: number;
-  adults_count: number;
-  kids_count: number;
-  note: string | null;
+  message: string | null;
+  events: Array<{
+    id: number;
+    event_id: number;
+    event_title: string | null;
+    adults: number;
+    kids: number;
+  }>;
 };
 
 export type ApiMicrositeContent = {
@@ -373,15 +384,17 @@ export async function submitRsvp(payload: {
   full_name: string;
   email?: string;
   phone?: string;
-  event_name: string;
   attending: boolean;
-  guest_count: number;
-  adults_count: number;
-  kids_count: number;
-  note?: string;
+  message?: string;
+  events: Array<{
+    event_id: number;
+    selected: boolean;
+    adults: number;
+    kids: number;
+  }>;
   access_code?: string;
 }): Promise<ApiRsvp> {
-  const guest = await apiFetch<ApiGuest>("/api/rsvp/guests", {
+  return apiFetch<ApiRsvp>("/api/rsvp", {
     method: "POST",
     headers: micrositeAccessHeaders(payload.access_code),
     body: JSON.stringify({
@@ -389,20 +402,9 @@ export async function submitRsvp(payload: {
       full_name: payload.full_name,
       email: payload.email || null,
       phone: payload.phone || null,
-    }),
-  });
-
-  return apiFetch<ApiRsvp>("/api/rsvp", {
-    method: "POST",
-    headers: micrositeAccessHeaders(payload.access_code),
-    body: JSON.stringify({
-      guest_id: guest.id,
-      event_name: payload.event_name,
       attending: payload.attending,
-      guest_count: payload.guest_count,
-      adults_count: payload.adults_count,
-      kids_count: payload.kids_count,
-      note: payload.note || null,
+      message: payload.message || null,
+      events: payload.events,
     }),
   });
 }
