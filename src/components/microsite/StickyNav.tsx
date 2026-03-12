@@ -61,7 +61,7 @@ export function StickyNav({
           : "bg-transparent border-transparent"
       }`}
     >
-      <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-center gap-4 md:gap-8 overflow-x-auto">
+      <div className="max-w-6xl mx-auto flex items-center justify-center gap-3 overflow-x-auto px-3 py-3 md:gap-8 md:px-4">
         {links.map((item) => (
           <a
             key={item.id}

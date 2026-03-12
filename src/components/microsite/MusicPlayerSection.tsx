@@ -66,7 +66,7 @@ export function MusicPlayerSection({
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
       />
-      <div className="fixed bottom-5 right-5 z-50 max-w-[calc(100vw-2.5rem)] rounded-2xl border border-[rgba(212,175,55,0.28)] bg-[rgba(10,10,10,0.86)] px-4 py-3 text-white shadow-[0_18px_60px_rgba(0,0,0,0.45)] backdrop-blur-md">
+      <div className="fixed bottom-5 left-4 right-4 z-50 rounded-2xl border border-[rgba(212,175,55,0.28)] bg-[rgba(10,10,10,0.86)] px-4 py-3 text-white shadow-[0_18px_60px_rgba(0,0,0,0.45)] backdrop-blur-md sm:left-auto sm:right-5 sm:max-w-[calc(100vw-2.5rem)]">
         <div className="flex items-center gap-3">
           <Button type="button" variant="outline" className="px-4 py-2" onClick={toggle}>
             {playing ? <Pause size={16} /> : <Play size={16} />}

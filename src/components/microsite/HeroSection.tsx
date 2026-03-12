@@ -53,7 +53,7 @@ export function HeroSection({
     return (
         <section
             ref={containerRef}
-            className="relative isolate w-full h-[100vh] overflow-hidden flex flex-col items-center justify-center text-center text-white"
+            className="relative isolate flex min-h-screen w-full flex-col items-center justify-center overflow-hidden px-4 text-center text-white sm:px-6"
         >
             {/* Background Media */}
             <motion.div
@@ -119,36 +119,36 @@ export function HeroSection({
             </div>
 
             {/* Main Content */}
-            <div className="z-20 flex flex-col items-center mt-auto mb-auto px-6">
+            <div className="z-20 my-auto flex w-full max-w-5xl flex-col items-center px-2 sm:px-6">
 
                 {/* Couple Names - Animation 2 */}
                 <motion.h1
-                    className="font-serif text-[42px] md:text-[56px] lg:text-[72px] tracking-[0.15em] font-normal uppercase"
+                    className="font-serif text-[32px] font-normal uppercase tracking-[0.08em] sm:text-[42px] sm:tracking-[0.12em] md:text-[56px] lg:text-[72px] lg:tracking-[0.15em]"
                     variants={fadeUpVariant}
                     initial="hidden"
                     animate="visible"
                     transition={{ delay: 0.4 }}
                 >
                     <span className="block">{nameA || coupleNames}</span>
-                    {nameB ? <span className="block text-[34px] md:text-[40px] lg:text-[46px] italic tracking-[0.1em] my-3 opacity-85">&</span> : null}
+                    {nameB ? <span className="my-2 block text-[24px] italic tracking-[0.08em] opacity-85 sm:my-3 sm:text-[34px] md:text-[40px] lg:text-[46px]">&</span> : null}
                     {nameB ? <span className="block">{nameB}</span> : null}
                 </motion.h1>
 
-                <div className="h-6" /> {/* Spacing */}
+                <div className="h-4 sm:h-6" /> {/* Spacing */}
 
                 {/* Wedding Details - Animation 3 */}
                 <motion.div
-                    className="flex flex-col items-center gap-2 font-sans text-sm md:text-base text-gray-200"
+                    className="flex max-w-2xl flex-col items-center gap-2 font-sans text-sm text-gray-200 md:text-base"
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 1, delay: 0.7, ease: [0.16, 1, 0.3, 1] as const }}
                 >
-                    <p className="uppercase tracking-[0.32em]">{weddingDate}</p>
-                    <p className="tracking-[0.08em]">{location}</p>
-                    <p className="pt-4 text-[13px] tracking-[0.12em] text-white/75 normal-case">Join us as we celebrate our wedding</p>
+                    <p className="uppercase tracking-[0.18em] sm:tracking-[0.24em] md:tracking-[0.32em]">{weddingDate}</p>
+                    <p className="max-w-xl tracking-[0.04em] sm:tracking-[0.08em]">{location}</p>
+                    <p className="pt-3 text-[12px] tracking-[0.08em] text-white/75 normal-case sm:pt-4 sm:text-[13px] sm:tracking-[0.12em]">Join us as we celebrate our wedding</p>
                 </motion.div>
 
-                <div className="h-12" />
+                <div className="h-8 sm:h-12" />
 
                 {/* CTA Buttons */}
                 <motion.div
@@ -156,11 +156,11 @@ export function HeroSection({
                     initial="hidden"
                     animate="visible"
                     transition={{ delay: 1 }}
-                    className="flex flex-wrap items-center justify-center gap-3"
+                    className="flex w-full max-w-sm flex-col items-center justify-center gap-3 sm:max-w-none sm:flex-row sm:flex-wrap"
                 >
                     <Button
                         variant="outline"
-                        className="px-10 py-4"
+                        className="w-full px-8 py-4 sm:w-auto sm:px-10"
                         onClick={() => {
                             document.getElementById('events')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                         }}
@@ -169,7 +169,7 @@ export function HeroSection({
                     </Button>
                     <Button
                         variant="primary"
-                        className="px-10 py-4"
+                        className="w-full px-8 py-4 sm:w-auto sm:px-10"
                         onClick={() => {
                             document.getElementById('rsvp')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                         }}
@@ -182,7 +182,7 @@ export function HeroSection({
 
             {/* Scroll Indicator */}
             <motion.div
-                className="absolute bottom-10 z-20 flex flex-col items-center gap-2 opacity-80"
+                className="absolute bottom-6 z-20 flex flex-col items-center gap-2 opacity-80 sm:bottom-10"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 transition={{ delay: 2, duration: 1 }}

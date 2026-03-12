@@ -196,6 +196,7 @@ export default function CoupleDashboardPage({
   const [eventTime, setEventTime] = useState("");
   const [eventVenue, setEventVenue] = useState("");
   const [eventAddress, setEventAddress] = useState("");
+  const [eventDressCode, setEventDressCode] = useState("");
   const [eventMapUrl, setEventMapUrl] = useState("");
   const [eventCoverImageUrl, setEventCoverImageUrl] = useState("");
   const [editingEventId, setEditingEventId] = useState<number | null>(null);
@@ -703,6 +704,7 @@ export default function CoupleDashboardPage({
           starts_at: startsAt,
           venue: eventVenue || null,
           address: eventAddress || null,
+          dress_code: eventDressCode || null,
           map_url: computedMapUrl,
           cover_image_url: eventCoverImageUrl || null,
         });
@@ -719,6 +721,7 @@ export default function CoupleDashboardPage({
           starts_at: startsAt,
           venue: eventVenue || null,
           address: eventAddress || null,
+          dress_code: eventDressCode || null,
           map_url: computedMapUrl,
           cover_image_url: eventCoverImageUrl || null,
         });
@@ -740,6 +743,7 @@ export default function CoupleDashboardPage({
     setEventTime("");
     setEventVenue("");
     setEventAddress("");
+    setEventDressCode("");
     setEventMapUrl("");
     setEventCoverImageUrl("");
   }
@@ -754,6 +758,7 @@ export default function CoupleDashboardPage({
     setEventTime(time);
     setEventVenue(event.venue || "");
     setEventAddress(event.address || "");
+    setEventDressCode(event.dress_code || "");
     setEventMapUrl(event.map_url || "");
     setEventCoverImageUrl(event.cover_image_url || "");
     setActiveTab("events");
@@ -1664,6 +1669,10 @@ export default function CoupleDashboardPage({
                     <input value={eventAddress} onChange={(event) => setEventAddress(event.target.value)} placeholder="540 Martingale Rd" className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2" />
                   </label>
                 </div>
+                <label className="block text-sm text-white/80 space-y-1">
+                  <span>Dress Code</span>
+                  <input value={eventDressCode} onChange={(event) => setEventDressCode(event.target.value)} placeholder="Traditional / Pastel Attire" className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2" />
+                </label>
                 <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr),260px]">
                   <label className="block text-sm text-white/80 space-y-1">
                     <span>Google Map Link</span>
@@ -1731,6 +1740,7 @@ export default function CoupleDashboardPage({
                                 </p>
                                 <p className="mt-2 text-sm text-white/82">{event.venue || "Venue to be announced"}</p>
                                 {event.address ? <p className="text-sm text-white/55">{event.address}</p> : null}
+                                {event.dress_code ? <p className="mt-2 text-xs uppercase tracking-[0.14em] text-[var(--gold)]">Dress Code: {event.dress_code}</p> : null}
                               </div>
                               <div className="text-left md:text-right">
                                 <p className="text-xs uppercase tracking-[0.14em] text-white/45">{getReminderStatus(event)}</p>

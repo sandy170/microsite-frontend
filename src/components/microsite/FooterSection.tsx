@@ -13,11 +13,6 @@ export function FooterSection({
         <p className="text-xs uppercase tracking-[0.18em] text-[rgba(212,175,55,0.9)]">
           Premium wedding microsites
         </p>
-        <div className="flex flex-wrap items-center justify-center gap-4 pt-2 text-xs uppercase tracking-[0.14em] text-white/45">
-          <span>Privacy</span>
-          <span>Contact</span>
-          <span>Powered by Fotryx</span>
-        </div>
       </div>
     </footer>
   );

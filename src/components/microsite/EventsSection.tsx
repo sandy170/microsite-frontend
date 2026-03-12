@@ -16,6 +16,7 @@ export type EventCard = {
   timeLabel?: string;
   venue?: string;
   address?: string;
+  dressCode?: string;
   mapUrl?: string;
   coverImageUrl?: string | null;
 };
@@ -148,7 +149,7 @@ export function EventsSection({
                     viewport={{ once: true }}
                     transition={{ duration: 0.8, delay: idx * 0.08 }}
                     whileHover={{ scale: 1.02 }}
-                    className="mx-auto w-full max-w-[900px] rounded-[28px] border border-[rgba(255,255,255,0.1)] bg-[rgba(255,255,255,0.04)] p-6 transition-transform md:p-9"
+                    className="mx-auto w-full max-w-[900px] rounded-[28px] border border-[rgba(255,255,255,0.1)] bg-[rgba(255,255,255,0.04)] p-4 transition-transform sm:p-6 md:p-9"
                   >
                     <div className="flex flex-col items-start gap-6 md:flex-row md:gap-10">
                       <div className="mx-auto shrink-0 rounded-2xl bg-[rgba(255,255,255,0.03)] p-3 md:mx-0">
@@ -167,8 +168,8 @@ export function EventsSection({
                       </div>
 
                       <div className="w-full text-center md:text-left">
-                        <p className="mb-3 text-[11px] uppercase tracking-[0.28em] text-white/70">- {badge} -</p>
-                        <h3 className="mb-2 text-3xl font-serif uppercase tracking-[0.06em] text-[#C9A24C] md:text-5xl">
+                        <p className="mb-3 text-[10px] uppercase tracking-[0.18em] text-white/70 sm:text-[11px] sm:tracking-[0.28em]">- {badge} -</p>
+                        <h3 className="mb-2 text-2xl font-serif uppercase tracking-[0.04em] text-[#C9A24C] sm:text-3xl md:text-5xl">
                           {item.title || "Wedding"}
                         </h3>
                         {countdown ? (
@@ -176,14 +177,19 @@ export function EventsSection({
                             {countdown}
                           </p>
                         ) : null}
-                        <p className="mb-2 text-2xl text-white/92">{item.dateLabel || display.dateLabel}</p>
-                        <p className="mb-2 text-xl text-white/78">{item.timeLabel || display.timeLabel}</p>
-                        <p className="mb-1 text-lg text-white/82">{item.venue || location}</p>
+                        <p className="mb-2 text-xl text-white/92 sm:text-2xl">{item.dateLabel || display.dateLabel}</p>
+                        <p className="mb-2 text-lg text-white/78 sm:text-xl">{item.timeLabel || display.timeLabel}</p>
+                        <p className="mb-1 text-base text-white/82 sm:text-lg">{item.venue || location}</p>
                         {item.address ? (
                           <p className="mb-5 text-base text-white/58">{item.address}</p>
                         ) : (
                           <div className="mb-5" />
                         )}
+                        {item.dressCode ? (
+                          <p className="mb-5 text-sm uppercase tracking-[0.14em] text-[rgba(212,175,55,0.85)]">
+                            Dress Code: {item.dressCode}
+                          </p>
+                        ) : null}
                         <p className="mb-6 max-w-2xl text-base leading-7 text-white/72">{item.body}</p>
 
                         <div className="flex flex-col items-stretch gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-center md:justify-start">

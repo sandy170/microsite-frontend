@@ -161,6 +161,7 @@ export function MicrositeExperience({
     startsAtIso: event.starts_at,
     venue: event.venue || undefined,
     address: event.address || undefined,
+    dressCode: event.dress_code || undefined,
     mapUrl: event.map_url || undefined,
     coverImageUrl: event.cover_image_url || undefined,
   }));

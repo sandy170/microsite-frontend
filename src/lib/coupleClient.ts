@@ -114,6 +114,7 @@ export async function coupleCreateEvent(payload: {
   starts_at?: string | null;
   venue?: string | null;
   address?: string | null;
+  dress_code?: string | null;
   map_url?: string | null;
   cover_image_url?: string | null;
 }): Promise<ApiEvent> {
@@ -133,6 +134,7 @@ export async function coupleUpdateEvent(
     starts_at?: string | null;
     venue?: string | null;
     address?: string | null;
+    dress_code?: string | null;
     map_url?: string | null;
     cover_image_url?: string | null;
   }

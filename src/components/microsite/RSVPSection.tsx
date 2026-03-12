@@ -8,9 +8,22 @@ import { SectionWrapper } from "@/components/ui/SectionWrapper";
 import { submitRsvp } from "@/lib/api";
 
 function formatEventLabel(title: string) {
-  const normalized = title.trim().toLowerCase();
-  if (!normalized) return "";
-  return normalized.charAt(0).toUpperCase() + normalized.slice(1);
+  return title
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
+function normalizePhoneNumber(value: string) {
+  return value.replace(/\D/g, "");
+}
+
+function isValidUsPhoneNumber(value: string) {
+  const digits = normalizePhoneNumber(value);
+  return digits.length === 10 || (digits.length === 11 && digits.startsWith("1"));
 }
 
 export function RSVPSection({
@@ -38,9 +51,17 @@ export function RSVPSection({
     useState<Record<string, { adults: number; kids: number }>>(defaultEventCounts);
   const [note, setNote] = useState("");
   const [status, setStatus] = useState<string | null>(null);
+  const [statusTone, setStatusTone] = useState<"error" | "success">("error");
+  const [successModalMessage, setSuccessModalMessage] = useState<string | null>(null);
+  const [invalidPhone, setInvalidPhone] = useState(false);
+  const [invalidAttending, setInvalidAttending] = useState(false);
+  const [invalidEventSelection, setInvalidEventSelection] = useState(false);
+  const [invalidEventIds, setInvalidEventIds] = useState<number[]>([]);
   const [loading, setLoading] = useState(false);
 
   function toggleEvent(eventId: number) {
+    setInvalidEventSelection(false);
+    setInvalidEventIds((current) => current.filter((id) => id !== eventId));
     setSelectedEvents((current) =>
       current.includes(eventId)
         ? current.filter((item) => item !== eventId)
@@ -56,11 +77,26 @@ export function RSVPSection({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setInvalidAttending(false);
+    setInvalidPhone(false);
+    setInvalidEventSelection(false);
+    setInvalidEventIds([]);
+
     if (attending === null) {
+      setInvalidAttending(true);
+      setStatusTone("error");
       setStatus("Please choose Yes or No first.");
       return;
     }
+    if (!isValidUsPhoneNumber(phoneNumber)) {
+      setInvalidPhone(true);
+      setStatusTone("error");
+      setStatus("Please enter a valid phone number");
+      return;
+    }
     if (selectedEvents.length === 0) {
+      setInvalidEventSelection(true);
+      setStatusTone("error");
       setStatus("Please select at least one event.");
       return;
     }
@@ -75,6 +111,16 @@ export function RSVPSection({
 
       if (incompleteEvents.length > 0) {
         const eventList = incompleteEvents.join(", ");
+        setInvalidEventIds(
+          eventOptions
+            .filter((eventItem) => selectedEvents.includes(eventItem.id))
+            .filter((eventItem) => {
+              const counts = eventCounts[String(eventItem.id)] || { adults: 0, kids: 0 };
+              return counts.adults + counts.kids <= 0;
+            })
+            .map((eventItem) => eventItem.id)
+        );
+        setStatusTone("error");
         setStatus(`Add at least 1 guest for: ${eventList}.`);
         return;
       }
@@ -103,11 +149,16 @@ export function RSVPSection({
         }),
       });
 
-      setStatus(
-        attending
-          ? (successMessage?.trim() || "Thank you for your RSVP. We look forward to celebrating together.")
-          : "Thank you for letting us know. Your wishes mean a lot to us."
-      );
+      setStatusTone("success");
+      const successText = attending
+        ? (successMessage?.trim() || "Thank you for your RSVP. We look forward to celebrating together.")
+        : "Thank you for letting us know. Your wishes mean a lot to us.";
+      setStatus(successText);
+      setSuccessModalMessage(successText);
+      setInvalidPhone(false);
+      setInvalidAttending(false);
+      setInvalidEventSelection(false);
+      setInvalidEventIds([]);
       setFullName("");
       setPhoneNumber("");
       setEmail("");
@@ -117,6 +168,7 @@ export function RSVPSection({
       setSelectedEvents(defaultSelectedEventIds);
     } catch (err) {
       const message = err instanceof Error ? err.message : "RSVP submission failed";
+      setStatusTone("error");
       if (message.includes("500")) {
         setStatus("RSVP submission failed on server. Please run backend migration: alembic upgrade head");
       } else {
@@ -135,7 +187,7 @@ export function RSVPSection({
         </h2>
         <form
           onSubmit={handleSubmit}
-          className="max-w-[560px] mx-auto space-y-5 border border-[var(--border)] rounded-2xl p-10 bg-[var(--card)] text-center"
+          className="mx-auto max-w-[560px] space-y-5 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 text-center sm:p-8 md:p-10"
         >
           <p className="text-2xl text-[var(--gold)]">✦</p>
           <p className="text-white/80">We would be honored by your presence</p>
@@ -146,24 +198,34 @@ export function RSVPSection({
             <Button
               type="button"
               variant="outline"
-              className={`px-8 py-3 rounded-full border border-[var(--gold)] transition-all ${
+              className={`px-8 py-3 rounded-full border transition-all ${
                 attending === true
-                  ? "bg-[rgba(212,175,55,0.12)] shadow-[0_0_18px_rgba(212,175,55,0.25)] scale-[1.04]"
-                  : "hover:bg-[rgba(212,175,55,0.08)] hover:shadow-[0_0_18px_rgba(212,175,55,0.25)] hover:scale-[1.04]"
+                  ? "border-[var(--gold)] bg-[rgba(212,175,55,0.22)] text-[var(--gold)] shadow-[0_0_24px_rgba(212,175,55,0.35)] scale-[1.05] ring-2 ring-[rgba(212,175,55,0.35)]"
+                  : invalidAttending
+                    ? "border-red-400 text-red-300 hover:bg-red-500/10"
+                    : "border-[var(--gold)] hover:bg-[rgba(212,175,55,0.08)] hover:shadow-[0_0_18px_rgba(212,175,55,0.25)] hover:scale-[1.04]"
               }`}
-              onClick={() => setAttending(true)}
+              onClick={() => {
+                setAttending(true);
+                setInvalidAttending(false);
+              }}
             >
               YES, WITH JOY
             </Button>
             <Button
               type="button"
               variant="outline"
-              className={`px-8 py-3 rounded-full border border-[var(--gold)] transition-all ${
+              className={`px-8 py-3 rounded-full border transition-all ${
                 attending === false
-                  ? "bg-[rgba(212,175,55,0.12)] shadow-[0_0_18px_rgba(212,175,55,0.25)] scale-[1.04]"
-                  : "hover:bg-[rgba(212,175,55,0.08)] hover:shadow-[0_0_18px_rgba(212,175,55,0.25)] hover:scale-[1.04]"
+                  ? "border-[var(--gold)] bg-[rgba(212,175,55,0.22)] text-[var(--gold)] shadow-[0_0_24px_rgba(212,175,55,0.35)] scale-[1.05] ring-2 ring-[rgba(212,175,55,0.35)]"
+                  : invalidAttending
+                    ? "border-red-400 text-red-300 hover:bg-red-500/10"
+                    : "border-[var(--gold)] hover:bg-[rgba(212,175,55,0.08)] hover:shadow-[0_0_18px_rgba(212,175,55,0.25)] hover:scale-[1.04]"
               }`}
-              onClick={() => setAttending(false)}
+              onClick={() => {
+                setAttending(false);
+                setInvalidAttending(false);
+              }}
             >
               REGRETFULLY NO
             </Button>
@@ -194,9 +256,16 @@ export function RSVPSection({
                 />
                 <input
                   value={phoneNumber}
-                  onChange={(e) => setPhoneNumber(e.target.value)}
-                  className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2 text-white"
+                  onChange={(e) => {
+                    setPhoneNumber(e.target.value);
+                    setInvalidPhone(false);
+                  }}
+                  inputMode="tel"
+                  className={`w-full rounded-md bg-[var(--surface)] border px-3 py-2 text-white ${
+                    invalidPhone ? "border-red-400 ring-1 ring-red-400/70" : "border-white/20"
+                  }`}
                   placeholder="Phone number"
+                  pattern="[0-9()\\-\\s+]{10,}"
                   required
                 />
                 <input
@@ -209,13 +278,15 @@ export function RSVPSection({
 
                 {attending === true ? (
                   <>
-                    <fieldset className="space-y-2">
+                    <fieldset className={`space-y-2 rounded-lg ${invalidEventSelection ? "border border-red-400/70 p-3" : ""}`}>
                       <legend className="text-sm text-white/80">Events selection</legend>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         {eventOptions.map((eventItem) => (
                           <div
                             key={eventItem.id}
-                            className="rounded-md border border-white/15 bg-[var(--surface)] px-3 py-2 text-sm space-y-3"
+                            className={`rounded-md border bg-[var(--surface)] px-3 py-2 text-sm space-y-3 ${
+                              invalidEventIds.includes(eventItem.id) ? "border-red-400 ring-1 ring-red-400/70" : "border-white/15"
+                            }`}
                           >
                             <label className="flex items-center gap-2">
                               <input
@@ -290,9 +361,45 @@ export function RSVPSection({
             ) : null}
           </AnimatePresence>
 
-          {status ? <p className="text-sm text-white/70">{status}</p> : null}
+          {status ? (
+            <p className={`text-sm ${statusTone === "error" ? "text-red-400" : "text-emerald-300"}`}>{status}</p>
+          ) : null}
         </form>
       </div>
+      <AnimatePresence>
+        {successModalMessage ? (
+          <motion.div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4 py-6 sm:px-6"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 8 }}
+              transition={{ duration: 0.25, ease: "easeOut" }}
+              className="max-h-[calc(100vh-3rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-[rgba(212,175,55,0.35)] bg-[var(--card)] p-5 text-center shadow-[0_20px_80px_rgba(0,0,0,0.45)] sm:p-6"
+            >
+              <p className="text-xs uppercase tracking-[0.2em] text-[var(--gold)]">RSVP Submitted</p>
+              <p className="mt-4 text-sm leading-6 text-white/88 sm:text-base sm:leading-7">{successModalMessage}</p>
+              <div className="mt-6 flex justify-center">
+                <Button
+                  type="button"
+                  className="w-full justify-center sm:w-auto"
+                  onClick={() => {
+                    setSuccessModalMessage(null);
+                    setStatus(null);
+                  }}
+                >
+                  Close
+                </Button>
+              </div>
+            </motion.div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
     </SectionWrapper>
   );
 }

@@ -137,6 +137,7 @@ export type ApiEvent = {
   starts_at: string | null;
   venue: string | null;
   address: string | null;
+  dress_code: string | null;
   map_url: string | null;
   cover_image_url: string | null;
   reminder_sent_at: string | null;
