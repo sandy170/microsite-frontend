@@ -84,7 +84,7 @@ export function HeroSection({
                             muted
                             playsInline
                             preload="auto"
-                            className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-500 ${videoReady ? 'opacity-100' : 'opacity-0'}`}
+                            className={`absolute inset-0 w-full h-full object-fill transition-opacity duration-500 ${videoReady ? 'opacity-100' : 'opacity-0'}`}
                             onLoadStart={(e) => { (e.target as HTMLVideoElement).playbackRate = 0.8; }}
                             onCanPlay={() => setVideoReady(true)}
                             onError={() => {

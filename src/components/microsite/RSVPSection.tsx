@@ -1,7 +1,7 @@
 'use client';
 
 import { AnimatePresence, motion } from "framer-motion";
-import { FormEvent, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { SectionWrapper } from "@/components/ui/SectionWrapper";
@@ -58,6 +58,20 @@ export function RSVPSection({
   const [invalidEventSelection, setInvalidEventSelection] = useState(false);
   const [invalidEventIds, setInvalidEventIds] = useState<number[]>([]);
   const [loading, setLoading] = useState(false);
+  const firstFieldRef = useRef<HTMLInputElement | null>(null);
+  const sectionRef = useRef<HTMLDivElement | null>(null);
+
+  function scrollFormIntoView() {
+    requestAnimationFrame(() => {
+      firstFieldRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  }
+
+  function scrollSectionIntoView() {
+    requestAnimationFrame(() => {
+      sectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  }
 
   function toggleEvent(eventId: number) {
     setInvalidEventSelection(false);
@@ -155,6 +169,7 @@ export function RSVPSection({
         : "Thank you for letting us know. Your wishes mean a lot to us.";
       setStatus(successText);
       setSuccessModalMessage(successText);
+      scrollSectionIntoView();
       setInvalidPhone(false);
       setInvalidAttending(false);
       setInvalidEventSelection(false);
@@ -181,7 +196,7 @@ export function RSVPSection({
 
   return (
     <SectionWrapper id="rsvp" className="bg-[var(--background)]">
-      <div className="max-w-3xl mx-auto space-y-8">
+      <div ref={sectionRef} className="max-w-3xl mx-auto space-y-8">
         <h2 className="text-3xl md:text-5xl text-center font-serif text-white/90 uppercase tracking-[0.24em] font-light">
           RSVP
         </h2>
@@ -201,6 +216,8 @@ export function RSVPSection({
               className={`px-8 py-3 rounded-full border transition-all ${
                 attending === true
                   ? "border-[var(--gold)] bg-[rgba(212,175,55,0.22)] text-[var(--gold)] shadow-[0_0_24px_rgba(212,175,55,0.35)] scale-[1.05] ring-2 ring-[rgba(212,175,55,0.35)]"
+                  : attending === false
+                    ? "border-white/10 bg-white/[0.02] text-white/35 opacity-60 saturate-50"
                   : invalidAttending
                     ? "border-red-400 text-red-300 hover:bg-red-500/10"
                     : "border-[var(--gold)] hover:bg-[rgba(212,175,55,0.08)] hover:shadow-[0_0_18px_rgba(212,175,55,0.25)] hover:scale-[1.04]"
@@ -208,6 +225,7 @@ export function RSVPSection({
               onClick={() => {
                 setAttending(true);
                 setInvalidAttending(false);
+                scrollFormIntoView();
               }}
             >
               YES, WITH JOY
@@ -218,6 +236,8 @@ export function RSVPSection({
               className={`px-8 py-3 rounded-full border transition-all ${
                 attending === false
                   ? "border-[var(--gold)] bg-[rgba(212,175,55,0.22)] text-[var(--gold)] shadow-[0_0_24px_rgba(212,175,55,0.35)] scale-[1.05] ring-2 ring-[rgba(212,175,55,0.35)]"
+                  : attending === true
+                    ? "border-white/10 bg-white/[0.02] text-white/35 opacity-60 saturate-50"
                   : invalidAttending
                     ? "border-red-400 text-red-300 hover:bg-red-500/10"
                     : "border-[var(--gold)] hover:bg-[rgba(212,175,55,0.08)] hover:shadow-[0_0_18px_rgba(212,175,55,0.25)] hover:scale-[1.04]"
@@ -225,6 +245,7 @@ export function RSVPSection({
               onClick={() => {
                 setAttending(false);
                 setInvalidAttending(false);
+                scrollFormIntoView();
               }}
             >
               REGRETFULLY NO
@@ -248,6 +269,7 @@ export function RSVPSection({
                 ) : null}
 
                 <input
+                  ref={firstFieldRef}
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2 text-white"
