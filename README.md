@@ -7,8 +7,7 @@ Frontend application for Fotryx wedding microsites, a cinematic couple website p
 Set the backend API URL in `.env.local`:
 
 ```bash
-NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000
-API_BASE_URL=http://127.0.0.1:8000
+NEXT_PUBLIC_API_URL=http://127.0.0.1:8000
 ```
 
 The microsite slug page fetches content from:

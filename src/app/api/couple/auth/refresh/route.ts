@@ -20,7 +20,7 @@ export async function POST(): Promise<NextResponse> {
     });
   } catch {
     return NextResponse.json(
-      { detail: "Backend unavailable. Verify API server is running and API_BASE_URL is correct." },
+      { detail: "Backend unavailable. Verify API server is running and NEXT_PUBLIC_API_URL is correct." },
       { status: 503 }
     );
   }

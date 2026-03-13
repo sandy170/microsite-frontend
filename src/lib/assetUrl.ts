@@ -1,5 +1,4 @@
-const PUBLIC_API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000";
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
 function normalizePublicUrl(url: string): string {
   return encodeURI(url);
@@ -7,7 +6,7 @@ function normalizePublicUrl(url: string): string {
 
 function getUploadsPathname(url: string): string | null {
   try {
-    const parsed = new URL(url, PUBLIC_API_BASE_URL);
+    const parsed = new URL(url, API_URL);
     const marker = "/uploads/";
     const markerIndex = parsed.pathname.indexOf(marker);
     if (markerIndex === -1) {
@@ -20,7 +19,7 @@ function getUploadsPathname(url: string): string | null {
 }
 
 export function getBackendBaseUrl(): string {
-  return PUBLIC_API_BASE_URL;
+  return API_URL;
 }
 
 export function resolveAssetUrl(url: string): string {
@@ -28,12 +27,12 @@ export function resolveAssetUrl(url: string): string {
     return normalizePublicUrl(url);
   }
   if (url.startsWith("/")) {
-    return normalizePublicUrl(`${PUBLIC_API_BASE_URL}${url}`);
+    return normalizePublicUrl(`${API_URL}${url}`);
   }
-  return normalizePublicUrl(`${PUBLIC_API_BASE_URL}/${url}`);
+  return normalizePublicUrl(`${API_URL}/${url}`);
 }
 
 export function getLocalUploadFallbackUrl(url: string): string | null {
   const pathname = getUploadsPathname(url);
-  return pathname ? normalizePublicUrl(`${PUBLIC_API_BASE_URL}${pathname}`) : null;
+  return pathname ? normalizePublicUrl(`${API_URL}${pathname}`) : null;
 }
