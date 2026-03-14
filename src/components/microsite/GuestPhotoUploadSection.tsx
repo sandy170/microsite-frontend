@@ -6,15 +6,22 @@ import { Button } from "@/components/ui/Button";
 import { SectionWrapper } from "@/components/ui/SectionWrapper";
 import { submitGuestPhoto } from "@/lib/api";
 
+function uploadCodeStorageKey(micrositeId: number): string {
+  return `fotryx_guest_upload_code_${micrositeId}`;
+}
+
 export function GuestPhotoUploadSection({
   micrositeId,
   accessCode,
+  requiresUploadCode = false,
 }: Readonly<{
   micrositeId: number;
   accessCode?: string;
+  requiresUploadCode?: boolean;
 }>) {
   const [guestName, setGuestName] = useState("");
   const [files, setFiles] = useState<File[]>([]);
+  const [uploadCode, setUploadCode] = useState("");
   const [status, setStatus] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -30,6 +37,14 @@ export function GuestPhotoUploadSection({
       previews.forEach((entry) => URL.revokeObjectURL(entry.url));
     };
   }, [previews]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const saved = window.sessionStorage.getItem(uploadCodeStorageKey(micrositeId));
+    if (saved) {
+      setUploadCode(saved);
+    }
+  }, [micrositeId]);
 
   function addFiles(nextFiles: FileList | File[] | null) {
     if (!nextFiles) return;
@@ -55,6 +70,10 @@ export function GuestPhotoUploadSection({
       setStatus("Please choose at least one photo to upload.");
       return;
     }
+    if (requiresUploadCode && !uploadCode.trim()) {
+      setStatus("Enter the guest upload code to continue.");
+      return;
+    }
     setLoading(true);
     setStatus(null);
     try {
@@ -64,7 +83,11 @@ export function GuestPhotoUploadSection({
           guest_name: guestName || undefined,
           file,
           access_code: accessCode,
+          upload_code: uploadCode.trim() || undefined,
         });
+      }
+      if (requiresUploadCode && typeof window !== "undefined") {
+        window.sessionStorage.setItem(uploadCodeStorageKey(micrositeId), uploadCode.trim());
       }
       setGuestName("");
       setFiles([]);
@@ -73,6 +96,16 @@ export function GuestPhotoUploadSection({
       }
       setStatus("Photos uploaded successfully. Thanks for sharing your celebration moments.");
     } catch (err) {
+      if (
+        requiresUploadCode &&
+        err instanceof Error &&
+        err.message.includes("Valid guest upload code required")
+      ) {
+        if (typeof window !== "undefined") {
+          window.sessionStorage.removeItem(uploadCodeStorageKey(micrositeId));
+        }
+        setUploadCode("");
+      }
       setStatus(err instanceof Error ? err.message : "Upload failed");
     } finally {
       setLoading(false);
@@ -96,6 +129,15 @@ export function GuestPhotoUploadSection({
             className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2 text-white"
             placeholder="Your name (optional)"
           />
+          {requiresUploadCode ? (
+            <input
+              value={uploadCode}
+              onChange={(e) => setUploadCode(e.target.value)}
+              className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2 text-white"
+              placeholder="Guest upload code"
+              required
+            />
+          ) : null}
           <div
             className={`rounded-xl border border-dashed p-5 transition-colors ${
               dragging ? "border-[var(--gold)] bg-[rgba(212,175,55,0.08)]" : "border-white/25 bg-[var(--surface)]"

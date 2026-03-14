@@ -12,12 +12,19 @@ const ITEMS = [
 
 export function StickyNav({
   showGallery = true,
+  showRsvp = true,
 }: Readonly<{
   showGallery?: boolean;
+  showRsvp?: boolean;
 }>) {
   const links = useMemo(
-    () => ITEMS.filter((item) => (item.id === "gallery" ? showGallery : true)),
-    [showGallery]
+    () =>
+      ITEMS.filter((item) => {
+        if (item.id === "gallery") return showGallery;
+        if (item.id === "rsvp") return showRsvp;
+        return true;
+      }),
+    [showGallery, showRsvp]
   );
   const [activeId, setActiveId] = useState<string>(ITEMS[0].id);
   const [scrolled, setScrolled] = useState(false);

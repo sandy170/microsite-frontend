@@ -18,5 +18,5 @@ export default async function PublicGalleryPage({
   params: Promise<{ slug: string; galleryId: string }>;
 }) {
   const { slug, galleryId } = await params;
-  return <GalleryDetailExperience slug={slug} galleryId={Number(galleryId)} />;
+  return <GalleryDetailExperience slug={slug} galleryId={Number(galleryId)} publicBasePath={`/${slug}`} />;
 }

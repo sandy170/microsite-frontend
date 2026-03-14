@@ -41,8 +41,10 @@ const ACCESS_CODE_STORAGE_KEY = "fotryx_microsite_access_code";
 
 export function MicrositeExperience({
   slug,
+  publicBasePath,
 }: Readonly<{
   slug: string;
+  publicBasePath?: string;
 }>) {
   const [content, setContent] = useState<ApiMicrositeContent | null>(null);
   const [galleryCollections, setGalleryCollections] = useState<GalleryWithImages[]>([]);
@@ -153,6 +155,16 @@ export function MicrositeExperience({
       }).format(new Date(content.microsite.wedding_date))
     : "Wedding date coming soon";
   const location = content.microsite.location || "Venue To Be Announced";
+  const shouldShowRsvp = (() => {
+    if (!content.microsite.wedding_date) {
+      return true;
+    }
+    const weddingTimestamp = new Date(content.microsite.wedding_date).getTime();
+    if (Number.isNaN(weddingTimestamp)) {
+      return true;
+    }
+    return weddingTimestamp - Date.now() > 2 * 24 * 60 * 60 * 1000;
+  })();
   const story = content.couple.story?.trim() || "";
   const events = content.events.map((event) => ({
     title: event.title,
@@ -170,13 +182,14 @@ export function MicrositeExperience({
   return (
     <main className="luxury-noise luxury-vignette flex flex-col w-full min-h-screen bg-[var(--background)] text-[var(--foreground)]">
       <ScrollProgressBar />
-      <StickyNav showGallery={content.microsite.show_gallery_section} />
+      <StickyNav showGallery={content.microsite.show_gallery_section} showRsvp={shouldShowRsvp} />
       <HeroSection
         coupleNames={coupleNames}
         weddingDate={weddingDate}
         location={location}
         heroImageUrl={content.microsite.hero_image_url}
         heroVideoUrl={content.microsite.hero_video_url}
+        showRsvp={shouldShowRsvp}
       />
       <CountdownSection targetIsoDate={content.microsite.wedding_date} />
       <CoupleIntroductionSection
@@ -208,27 +221,33 @@ export function MicrositeExperience({
       {content.microsite.show_gallery_section ? (
         <GallerySection
           collections={galleryCollections}
-          slug={slug}
+          publicBasePath={publicBasePath || `/${slug}`}
           onImagePreview={openImagePreview}
         />
       ) : null}
       {content.microsite.show_live_photos_section ? (
         <LivePhotosSection
           galleryIds={content.galleries.map((gallery) => gallery.id)}
-          slug={slug}
+          publicBasePath={publicBasePath || `/${slug}`}
           accessCode={accessCode || undefined}
           onImagePreview={openImagePreview}
         />
       ) : null}
       {content.microsite.show_guest_upload_section ? (
-        <GuestPhotoUploadSection micrositeId={content.microsite.id} accessCode={accessCode || undefined} />
+        <GuestPhotoUploadSection
+          micrositeId={content.microsite.id}
+          accessCode={accessCode || undefined}
+          requiresUploadCode={content.microsite.guest_photo_upload_code_required}
+        />
       ) : null}
-      <RSVPSection
-        micrositeId={content.microsite.id}
-        events={content.events.map((event) => ({ id: event.id, title: event.title }))}
-        successMessage={content.microsite.rsvp_confirmation_body}
-        accessCode={accessCode || undefined}
-      />
+      {shouldShowRsvp ? (
+        <RSVPSection
+          micrositeId={content.microsite.id}
+          events={content.events.map((event) => ({ id: event.id, title: event.title }))}
+          successMessage={content.microsite.rsvp_confirmation_body}
+          accessCode={accessCode || undefined}
+        />
+      ) : null}
       <WishesWallSection
         micrositeId={content.microsite.id}
         wishes={content.wishes_preview.items}
@@ -244,7 +263,7 @@ export function MicrositeExperience({
           source={content.microsite.background_song_url}
         />
       ) : null}
-      <BackToTopButton />
+      <BackToTopButton showRsvpCta={shouldShowRsvp} />
       <MicrositeImageLightbox image={activePreviewImage} onClose={() => setActivePreviewImage(null)} />
     </main>
   );

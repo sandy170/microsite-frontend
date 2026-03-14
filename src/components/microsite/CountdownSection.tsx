@@ -11,6 +11,8 @@ type CountdownParts = {
   minutes: number;
 };
 
+type CountdownPhase = "upcoming" | "today" | "after";
+
 function getCountdown(targetIsoDate: string): CountdownParts {
   const now = Date.now();
   const target = new Date(targetIsoDate).getTime();
@@ -22,10 +24,38 @@ function getCountdown(targetIsoDate: string): CountdownParts {
   return { days, hours, minutes };
 }
 
+function getCountdownPhase(targetIsoDate: string): CountdownPhase {
+  const target = new Date(targetIsoDate);
+  if (Number.isNaN(target.getTime())) {
+    return "upcoming";
+  }
+
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+
+  const startOfWeddingDay = new Date(target);
+  startOfWeddingDay.setHours(0, 0, 0, 0);
+
+  const startOfNextDay = new Date(startOfWeddingDay);
+  startOfNextDay.setDate(startOfNextDay.getDate() + 1);
+
+  if (startOfToday.getTime() >= startOfNextDay.getTime()) {
+    return "after";
+  }
+  if (startOfToday.getTime() >= startOfWeddingDay.getTime()) {
+    return "today";
+  }
+  return "upcoming";
+}
+
 export function CountdownSection({ targetIsoDate }: Readonly<{ targetIsoDate: string | null }>) {
   const isValidDate = useMemo(
     () => Boolean(targetIsoDate && !Number.isNaN(new Date(targetIsoDate).getTime())),
     [targetIsoDate]
+  );
+  const phase = useMemo(
+    () => (targetIsoDate && isValidDate ? getCountdownPhase(targetIsoDate) : "upcoming"),
+    [isValidDate, targetIsoDate]
   );
   const [countdown, setCountdown] = useState<CountdownParts>(() =>
     targetIsoDate && isValidDate ? getCountdown(targetIsoDate) : { days: 0, hours: 0, minutes: 0 }
@@ -42,7 +72,13 @@ export function CountdownSection({ targetIsoDate }: Readonly<{ targetIsoDate: st
   return (
     <SectionWrapper id="countdown" className="bg-[var(--surface)] py-10 min-h-0">
       <div className="max-w-4xl mx-auto text-center space-y-6">
-        <p className="text-xs uppercase tracking-[0.2em] text-[var(--gold)]">Countdown to the Wedding</p>
+        <p className="text-xs uppercase tracking-[0.2em] text-[var(--gold)]">
+          {phase === "today"
+            ? "Today is the day"
+            : phase === "after"
+              ? "Happily ever after starts here"
+              : "Countdown to the Wedding"}
+        </p>
         {isValidDate ? (
           <div className="grid grid-cols-3 gap-4 max-w-2xl mx-auto">
             {([

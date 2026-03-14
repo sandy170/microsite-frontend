@@ -12,6 +12,7 @@ type HeroSectionProps = {
     location: string;
     heroImageUrl?: string | null;
     heroVideoUrl?: string | null;
+    showRsvp?: boolean;
 };
 
 export function HeroSection({
@@ -20,6 +21,7 @@ export function HeroSection({
     location,
     heroImageUrl,
     heroVideoUrl,
+    showRsvp = true,
 }: HeroSectionProps) {
     const [nameA, nameB] = coupleNames.split("&").map((part) => part.trim());
     const [videoFailed, setVideoFailed] = useState(false);
@@ -167,15 +169,17 @@ export function HeroSection({
                     >
                         View Events
                     </Button>
-                    <Button
-                        variant="primary"
-                        className="w-full px-8 py-4 sm:w-auto sm:px-10"
-                        onClick={() => {
-                            document.getElementById('rsvp')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                        }}
-                    >
-                        RSVP
-                    </Button>
+                    {showRsvp ? (
+                        <Button
+                            variant="primary"
+                            className="w-full px-8 py-4 sm:w-auto sm:px-10"
+                            onClick={() => {
+                                document.getElementById('rsvp')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                            }}
+                        >
+                            RSVP
+                        </Button>
+                    ) : null}
                 </motion.div>
 
             </div>

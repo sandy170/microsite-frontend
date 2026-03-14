@@ -13,6 +13,7 @@ import {
   type ApiImage,
   type ApiMicrositeContent,
 } from "@/lib/api";
+import { buildMicrositeHref } from "@/lib/micrositeRouting";
 
 const ACCESS_CODE_STORAGE_KEY = "fotryx_microsite_access_code";
 const PAGE_SIZE = 24;
@@ -20,9 +21,11 @@ const PAGE_SIZE = 24;
 export function GalleryDetailExperience({
   slug,
   galleryId,
+  publicBasePath,
 }: Readonly<{
   slug: string;
   galleryId: number;
+  publicBasePath?: string;
 }>) {
   const [content, setContent] = useState<ApiMicrositeContent | null>(null);
   const [galleryImages, setGalleryImages] = useState<ApiImage[]>([]);
@@ -119,7 +122,7 @@ export function GalleryDetailExperience({
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-3">
             <Link
-              href={`/${slug}#gallery`}
+              href={buildMicrositeHref(publicBasePath || `/${slug}`, "#gallery")}
               className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.18em] text-white/55 transition-colors hover:text-[var(--gold)]"
             >
               <ArrowLeft size={16} />

@@ -17,5 +17,5 @@ export default async function MicrositePage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  return <MicrositeExperience slug={slug} />;
+  return <MicrositeExperience slug={slug} publicBasePath={`/${slug}`} />;
 }

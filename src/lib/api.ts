@@ -25,6 +25,19 @@ export type ApiAuthLoginResponse = {
   user: ApiUser;
 };
 
+export type ApiMicrositeDomain = {
+  id: number;
+  microsite_id: number;
+  hostname: string;
+  domain_type: "fotryx_subdomain" | "custom";
+  is_canonical: boolean;
+  verification_status: "pending" | "verified" | "failed";
+  lifecycle_status: "active" | "redirect" | "disabled";
+  verified_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export type ApiMicrosite = {
   id: number;
   slug: string;
@@ -32,6 +45,9 @@ export type ApiMicrosite = {
   couple_id: number;
   wedding_date: string | null;
   location: string | null;
+  canonical_domain: string | null;
+  canonical_url: string | null;
+  domains: ApiMicrositeDomain[];
   hero_title: string | null;
   hero_subtitle: string | null;
   hero_image_url: string | null;
@@ -47,6 +63,8 @@ export type ApiMicrosite = {
   guest_rsvp_confirmation_enabled: boolean;
   wish_email_notifications_enabled: boolean;
   guest_photo_upload_notifications_enabled: boolean;
+  guest_photo_auto_approve_enabled: boolean;
+  guest_photo_upload_code_required: boolean;
   gallery_published_notifications_enabled: boolean;
   download_activity_notifications_enabled: boolean;
   rsvp_confirmation_subject: string;
@@ -184,6 +202,14 @@ export type ApiMicrositeContent = {
   announcements_preview: ApiListPreview<ApiAnnouncement>;
 };
 
+export type ApiMicrositeDomainResolve = {
+  slug: string;
+  matched_domain: string;
+  canonical_domain: string | null;
+  canonical_url: string | null;
+  redirect_to_canonical: boolean;
+};
+
 export type ApiGalleryInteractionState = {
   download_policy: string;
   reactions_by_image: Record<number, Record<string, number>>;
@@ -202,6 +228,13 @@ export class ApiError extends Error {
 }
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+
+if (
+  process.env.NODE_ENV === "production" &&
+  (!API_URL || API_URL.includes("localhost") || API_URL.includes("127.0.0.1"))
+) {
+  throw new Error("NEXT_PUBLIC_API_URL must point to the production API host");
+}
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, {
@@ -424,12 +457,16 @@ export async function submitGuestPhoto(payload: {
   file: File;
   guest_name?: string;
   access_code?: string;
+  upload_code?: string;
 }): Promise<ApiImage> {
   const formData = new FormData();
   formData.append("microsite_id", String(payload.microsite_id));
   formData.append("file", payload.file);
   if (payload.guest_name) {
     formData.append("guest_name", payload.guest_name);
+  }
+  if (payload.upload_code) {
+    formData.append("upload_code", payload.upload_code);
   }
   return apiFetch<ApiImage>("/api/images/guest-upload", {
     method: "POST",
