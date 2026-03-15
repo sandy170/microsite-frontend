@@ -237,10 +237,16 @@ if (
 }
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const hasBody = init?.body !== undefined && init?.body !== null;
+  const defaultHeaders =
+    hasBody && !(init?.body instanceof FormData)
+      ? { "Content-Type": "application/json" }
+      : {};
+
   const response = await fetch(`${API_URL}${path}`, {
     ...init,
     headers: {
-      ...(init?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
+      ...defaultHeaders,
       ...(init?.headers || {}),
     },
     cache: init?.cache || "no-store",

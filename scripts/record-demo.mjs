@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright";
 
-const slug = process.env.DEMO_SLUG || "sudharshan-weds-renusree";
+const slug = process.env.DEMO_SLUG || "demo-wedding";
 const baseUrl = process.env.DEMO_BASE_URL || "http://127.0.0.1:3000";
 const targetUrl = process.env.DEMO_URL || `${baseUrl}/${slug}`;
 const accessCode = process.env.DEMO_ACCESS_CODE || "SR2026";
@@ -75,4 +75,3 @@ if (!videoFile) {
 
 fs.renameSync(videoFile, outputFile);
 console.log(`Demo video saved: ${outputFile}`);
-
