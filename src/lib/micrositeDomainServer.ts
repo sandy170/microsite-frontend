@@ -1,6 +1,6 @@
 import { ApiMicrositeDomainResolve, ApiError } from "@/lib/api";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+const API_URL = process.env.NEXT_PUBLIC_API_URL || (process.env.NODE_ENV === "production" ? "https://api.fotryx.com" : "http://127.0.0.1:8000");
 
 function normalizeHostname(value: string | null): string | null {
   if (!value) return null;

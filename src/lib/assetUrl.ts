@@ -1,4 +1,4 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+const API_URL = process.env.NEXT_PUBLIC_API_URL || (process.env.NODE_ENV === "production" ? "https://api.fotryx.com" : "http://127.0.0.1:8000");
 
 function normalizePublicUrl(url: string): string {
   return encodeURI(url);

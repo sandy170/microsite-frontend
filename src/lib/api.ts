@@ -227,28 +227,20 @@ export class ApiError extends Error {
   }
 }
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
-
-if (
-  process.env.NODE_ENV === "production" &&
-  (!API_URL || API_URL.includes("localhost") || API_URL.includes("127.0.0.1"))
-) {
-  throw new Error("NEXT_PUBLIC_API_URL must point to the production API host");
-}
+const API_URL =
+  process.env.NEXT_PUBLIC_API_URL ||
+  (process.env.NODE_ENV === "production" ? "https://api.fotryx.com" : "http://127.0.0.1:8000");
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const hasBody = init?.body !== undefined && init?.body !== null;
-  const defaultHeaders =
-    hasBody && !(init?.body instanceof FormData)
-      ? { "Content-Type": "application/json" }
-      : {};
+  const headers = new Headers(init?.headers);
+  if (hasBody && !(init?.body instanceof FormData) && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
 
   const response = await fetch(`${API_URL}${path}`, {
     ...init,
-    headers: {
-      ...defaultHeaders,
-      ...(init?.headers || {}),
-    },
+    headers,
     cache: init?.cache || "no-store",
   });
 
