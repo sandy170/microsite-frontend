@@ -1,5 +1,5 @@
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { MicrositeExperience } from "@/components/microsite/MicrositeExperience";
 import { resolveMicrositeByHost } from "@/lib/micrositeDomainServer";
@@ -18,5 +18,5 @@ export default async function Home() {
     return <MicrositeExperience slug={resolved.slug} publicBasePath="" />;
   }
 
-  redirect("/sudharshan-weds-renusree");
+  notFound();
 }
