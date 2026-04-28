@@ -52,3 +52,7 @@ export async function PATCH(request: NextRequest, { params }: Params): Promise<N
   return handle(request, params, "PATCH");
 }
 
+export async function DELETE(request: NextRequest, { params }: Params): Promise<NextResponse> {
+  return handle(request, params, "DELETE");
+}
+

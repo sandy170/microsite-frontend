@@ -1,4 +1,4 @@
-import type { ApiGallery, ApiImage, ApiMicrosite, ApiMicrositeContent, ApiUser } from "@/lib/api";
+import type { ApiGallery, ApiImage, ApiMicrosite, ApiMicrositeContent, ApiPhotographerWebsite, ApiPortfolioImage, ApiUser } from "@/lib/api";
 
 async function parseError(response: Response): Promise<string> {
   try {
@@ -99,6 +99,52 @@ export async function photographerGetMicrositeContent(slug: string): Promise<Api
     return await internalFetch<ApiMicrositeContent>(`/api/photographer/backend/microsites/${slug}/content`);
   } catch {
     return null;
+  }
+}
+
+export async function photographerGetMyWebsite(): Promise<ApiPhotographerWebsite> {
+  return internalFetch<ApiPhotographerWebsite>("/api/photographer/backend/photographer/website");
+}
+
+export async function photographerUpdateMyWebsite(payload: {
+  custom_domain?: string | null;
+  tagline?: string | null;
+  bio?: string | null;
+  hero_image_url?: string | null;
+  hero_video_url?: string | null;
+  instagram_url?: string | null;
+  website_url?: string | null;
+  is_published?: boolean | null;
+}): Promise<ApiPhotographerWebsite> {
+  return internalFetch<ApiPhotographerWebsite>("/api/photographer/backend/photographer/website", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function photographerUploadPortfolioImage(
+  file: File,
+  caption?: string,
+  display_order?: number,
+): Promise<ApiPortfolioImage> {
+  const formData = new FormData();
+  formData.append("file", file);
+  if (caption) formData.append("caption", caption);
+  if (display_order !== undefined) formData.append("display_order", String(display_order));
+  return internalFetch<ApiPortfolioImage>("/api/photographer/backend/photographer/website/portfolio/upload", {
+    method: "POST",
+    body: formData,
+  });
+}
+
+export async function photographerDeletePortfolioImage(imageId: number): Promise<void> {
+  const response = await fetch(`/api/photographer/backend/photographer/website/portfolio/${imageId}`, {
+    method: "DELETE",
+    credentials: "include",
+  });
+  if (!response.ok && response.status !== 204) {
+    throw new Error(`HTTP ${response.status}`);
   }
 }
 

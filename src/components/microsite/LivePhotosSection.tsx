@@ -11,11 +11,13 @@ import { getLocalUploadFallbackUrl, resolveAssetUrl } from "@/lib/assetUrl";
 export function LivePhotosSection({
   galleryIds,
   slug,
+  publicBasePath,
   accessCode,
   onImagePreview,
 }: Readonly<{
   galleryIds: number[];
   slug: string;
+  publicBasePath?: string;
   accessCode?: string;
   onImagePreview?: (src: string, alt: string) => void;
 }>) {
@@ -44,6 +46,8 @@ export function LivePhotosSection({
 
   const visibleImages = images.slice(0, 7);
   const hasMore = images.length > 7;
+
+  const basePath = publicBasePath ?? `/${slug}`;
 
   return (
     <SectionWrapper id="live" className="bg-[var(--background)]">
@@ -80,7 +84,7 @@ export function LivePhotosSection({
             ))}
             {hasMore ? (
               <Link
-                href={`/${slug}#gallery`}
+                href={`${basePath || "/"}#gallery`}
                 className="flex h-40 md:h-52 flex-col items-center justify-center rounded-lg border border-dashed border-[rgba(212,175,55,0.35)] bg-[rgba(212,175,55,0.08)] text-center transition-colors hover:bg-[rgba(212,175,55,0.14)]"
               >
                 <span className="text-xs uppercase tracking-[0.18em] text-[var(--gold)]">View more</span>

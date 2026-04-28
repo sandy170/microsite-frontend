@@ -24,7 +24,7 @@ export default function CoupleLoginPage() {
         typeof window !== "undefined"
           ? new URLSearchParams(window.location.search).get("next")
           : null;
-      router.push(nextPath || "/couple/sudharshan-weds-renusree/dashboard");
+      router.push(nextPath || "/couple/dashboard");
     } catch (err) {
       setStatus(err instanceof Error ? err.message : "Login failed");
     } finally {

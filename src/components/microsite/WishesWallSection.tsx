@@ -23,12 +23,10 @@ function relativeTimeLabel(iso?: string): string {
 
 export function WishesWallSection({
   micrositeId,
-  wishes,
   wishesPreview,
   accessCode,
 }: Readonly<{
   micrositeId: number;
-  wishes: ApiWish[];
   wishesPreview: ApiListPreview<ApiWish>;
   accessCode?: string;
 }>) {
@@ -66,11 +64,11 @@ export function WishesWallSection({
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
           <div className="space-y-4">
-            {wishes.length === 0 ? (
+            {wishesPreview.items.length === 0 ? (
               <p className="text-white/60">No approved wishes yet. Be the first to leave one.</p>
             ) : (
               <AnimatePresence initial={false}>
-                {wishes.map((wish, idx) => {
+                {wishesPreview.items.map((wish, idx) => {
                   return (
                     <motion.article
                       key={`${wish.id}-approved`}

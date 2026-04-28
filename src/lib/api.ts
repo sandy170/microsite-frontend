@@ -5,6 +5,7 @@ export type ApiPhotographer = {
   name: string;
   slug: string;
   email: string;
+  custom_domain: string | null;
   is_active: boolean;
 };
 
@@ -28,8 +29,9 @@ export type ApiAuthLoginResponse = {
 export type ApiMicrosite = {
   id: number;
   slug: string;
-  photographer_id: number;
+  photographer_id: number | null;
   couple_id: number;
+  custom_domain: string | null;
   wedding_date: string | null;
   location: string | null;
   hero_title: string | null;
@@ -178,7 +180,6 @@ export type ApiMicrositeContent = {
   couple_display_name: string;
   galleries: ApiGallery[];
   events: ApiEvent[];
-  wishes: ApiWish[];
   announcements: ApiAnnouncement[];
   wishes_preview: ApiListPreview<ApiWish>;
   announcements_preview: ApiListPreview<ApiAnnouncement>;
@@ -190,6 +191,13 @@ export type ApiGalleryInteractionState = {
   my_reactions: Record<number, string>;
   favorite_count_by_image: Record<number, number>;
   my_favorites: number[];
+};
+
+export type ApiDomainResolve = {
+  host: string;
+  target_type: "microsite" | "photographer";
+  slug: string;
+  custom_domain: string;
 };
 
 export class ApiError extends Error {
@@ -481,4 +489,39 @@ export async function getImageDownloadUrl(imageId: number, accessCode?: string):
     headers: micrositeAccessHeaders(accessCode),
   });
   return data.download_url;
+}
+
+export type ApiPortfolioImage = {
+  id: number;
+  cdn_url: string;
+  caption: string | null;
+  display_order: number;
+};
+
+export type ApiPhotographerWebsite = {
+  id: number;
+  photographer_id: number;
+  custom_domain: string | null;
+  tagline: string | null;
+  bio: string | null;
+  hero_image_url: string | null;
+  hero_video_url: string | null;
+  instagram_url: string | null;
+  website_url: string | null;
+  is_published: boolean;
+  portfolio_images: ApiPortfolioImage[];
+};
+
+export async function getPhotographerBySlug(slug: string): Promise<ApiPhotographer> {
+  return apiFetch<ApiPhotographer>(`/api/photographers/${encodeURIComponent(slug)}`);
+}
+
+export async function getPhotographerWebsite(slug: string): Promise<ApiPhotographerWebsite> {
+  return apiFetch<ApiPhotographerWebsite>(`/api/photographers/${encodeURIComponent(slug)}/website`);
+}
+
+export async function resolveDomain(host: string): Promise<ApiDomainResolve> {
+  return apiFetch<ApiDomainResolve>(`/api/domains/resolve?host=${encodeURIComponent(host)}`, {
+    cache: "no-store",
+  });
 }

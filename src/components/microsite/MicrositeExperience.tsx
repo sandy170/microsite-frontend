@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 
 import { AnnouncementsSection } from "@/components/microsite/AnnouncementsSection";
 import { BackToTopButton } from "@/components/microsite/BackToTopButton";
@@ -23,102 +23,50 @@ import { ScrollProgressBar } from "@/components/microsite/ScrollProgressBar";
 import { StickyNav } from "@/components/microsite/StickyNav";
 import { StorySection } from "@/components/microsite/StorySection";
 import { WishesWallSection } from "@/components/microsite/WishesWallSection";
-import {
-  ApiError,
-  getMicrositeContent,
-  listImagesPaged,
-  type ApiImage,
-  type ApiMicrositeContent,
-} from "@/lib/api";
+import { useMicrositeData } from "@/lib/useMicrositeData";
+import { formatWeddingDate } from "@/lib/formatWeddingDate";
 
-type GalleryWithImages = {
-  gallery: ApiMicrositeContent["galleries"][number];
-  images: ApiImage[];
-  total_images: number;
-};
-
-const ACCESS_CODE_STORAGE_KEY = "fotryx_microsite_access_code";
+function MicrositeSkeleton() {
+  return (
+    <main className="flex flex-col w-full min-h-screen bg-[var(--background)]">
+      {/* Hero skeleton */}
+      <div className="relative w-full h-screen animate-pulse bg-white/5" />
+      {/* Content skeletons */}
+      <div className="flex flex-col gap-8 px-6 py-16 max-w-3xl mx-auto w-full">
+        {[120, 80, 100, 64, 96].map((h, i) => (
+          <div
+            key={i}
+            className="rounded-lg animate-pulse bg-white/5"
+            style={{ height: `${h}px` }}
+          />
+        ))}
+      </div>
+    </main>
+  );
+}
 
 export function MicrositeExperience({
   slug,
+  publicBasePath,
 }: Readonly<{
   slug: string;
+  publicBasePath?: string;
 }>) {
-  const [content, setContent] = useState<ApiMicrositeContent | null>(null);
-  const [galleryCollections, setGalleryCollections] = useState<GalleryWithImages[]>([]);
-  const [accessCode, setAccessCode] = useState<string>("");
-  const [error, setError] = useState<string | null>(null);
-  const [needsAccessCode, setNeedsAccessCode] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const {
+    content,
+    galleryCollections,
+    accessCode,
+    setAccessCode,
+    error,
+    needsAccessCode,
+    loading,
+    allImages,
+  } = useMicrositeData(slug);
+
   const [activePreviewImage, setActivePreviewImage] = useState<{ src: string; alt: string } | null>(null);
 
-  useEffect(() => {
-    const saved = typeof window !== "undefined" ? window.sessionStorage.getItem(ACCESS_CODE_STORAGE_KEY) : null;
-    if (saved) {
-      setAccessCode(saved);
-    }
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-
-    async function load() {
-      setLoading(true);
-      try {
-        const nextContent = await getMicrositeContent(slug, accessCode || undefined);
-        const collections = await Promise.all(
-          nextContent.galleries.map(async (gallery) => {
-            const firstPage = await listImagesPaged(gallery.id, 1, 8, true, accessCode || undefined);
-            return { gallery, images: firstPage.items, total_images: firstPage.total };
-          })
-        );
-        if (!active) return;
-        setContent(nextContent);
-        setGalleryCollections(collections);
-        setNeedsAccessCode(false);
-        setError(null);
-        if (accessCode && typeof window !== "undefined") {
-          window.sessionStorage.setItem(ACCESS_CODE_STORAGE_KEY, accessCode);
-        }
-      } catch (err) {
-        if (!active) return;
-        if (err instanceof ApiError && err.status === 403) {
-          setNeedsAccessCode(true);
-          setContent(null);
-          setGalleryCollections([]);
-          if (typeof window !== "undefined") {
-            window.sessionStorage.removeItem(ACCESS_CODE_STORAGE_KEY);
-          }
-          setError(accessCode ? "Invalid access code." : null);
-          return;
-        }
-        if (err instanceof ApiError && err.status === 404) {
-          setError("Microsite not found.");
-        } else {
-          setError(err instanceof Error ? err.message : "Failed to load microsite.");
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-
-    void load();
-    return () => {
-      active = false;
-    };
-  }, [slug, accessCode]);
-
-  const allImages = useMemo<ApiImage[]>(
-    () => galleryCollections.flatMap((collection) => collection.images),
-    [galleryCollections]
-  );
-
   if (loading && !content) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-[var(--background)] text-white">
-        <p className="text-sm uppercase tracking-[0.2em] text-white/65">Loading microsite...</p>
-      </main>
-    );
+    return <MicrositeSkeleton />;
   }
 
   if (needsAccessCode && !content) {
@@ -126,7 +74,6 @@ export function MicrositeExperience({
       <PrivateAccessGate
         error={error}
         onUnlock={(code) => {
-          setError(null);
           setAccessCode(code);
         }}
       />
@@ -142,16 +89,7 @@ export function MicrositeExperience({
   }
 
   const coupleNames = content.couple_display_name;
-  const weddingDate = content.microsite.wedding_date
-    ? new Intl.DateTimeFormat("en-US", {
-        month: "long",
-        day: "numeric",
-      }).format(new Date(content.microsite.wedding_date)).replace(",", "") +
-      " • " +
-      new Intl.DateTimeFormat("en-US", {
-        year: "numeric",
-      }).format(new Date(content.microsite.wedding_date))
-    : "Wedding date coming soon";
+  const weddingDate = formatWeddingDate(content.microsite.wedding_date);
   const location = content.microsite.location || "Venue To Be Announced";
   const story = content.couple.story?.trim() || "";
   const events = content.events.map((event) => ({
@@ -209,6 +147,7 @@ export function MicrositeExperience({
         <GallerySection
           collections={galleryCollections}
           slug={slug}
+          publicBasePath={publicBasePath}
           onImagePreview={openImagePreview}
         />
       ) : null}
@@ -216,6 +155,7 @@ export function MicrositeExperience({
         <LivePhotosSection
           galleryIds={content.galleries.map((gallery) => gallery.id)}
           slug={slug}
+          publicBasePath={publicBasePath}
           accessCode={accessCode || undefined}
           onImagePreview={openImagePreview}
         />
@@ -231,11 +171,13 @@ export function MicrositeExperience({
       />
       <WishesWallSection
         micrositeId={content.microsite.id}
-        wishes={content.wishes_preview.items}
         wishesPreview={content.wishes_preview}
         accessCode={accessCode || undefined}
       />
-      <AnnouncementsSection announcements={content.announcements_preview.items} announcementsPreview={content.announcements_preview} />
+      <AnnouncementsSection
+        announcements={content.announcements_preview.items}
+        announcementsPreview={content.announcements_preview}
+      />
       <QRShareSection />
       <FooterSection coupleNames={coupleNames} />
       {content.microsite.background_song_url ? (

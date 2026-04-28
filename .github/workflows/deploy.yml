@@ -17,12 +17,22 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           script: |
+            set -euo pipefail
             cd /var/www/microsite-frontend
 
             git pull origin main
-
             npm install
-            rm -rf .next
-            npm run build
+
+            # Build into a staging directory so the live .next is untouched
+            # until the build succeeds. If the build fails, the running
+            # process continues serving the previous build.
+            NEXT_DIST_DIR=.next.new npm run build
+
+            # Atomically swap: archive old build, promote new build.
+            [ -d .next ] && mv .next .next.old
+            mv .next.new .next
 
             pm2 restart fotryx-frontend
+
+            # Clean up old build once the new process is confirmed running.
+            rm -rf .next.old

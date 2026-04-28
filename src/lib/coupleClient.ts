@@ -1,4 +1,4 @@
-import type { ApiAnnouncement, ApiEvent, ApiGallery, ApiImage, ApiMicrositeContent, ApiRsvp, ApiUser, ApiWish } from "@/lib/api";
+import type { ApiAnnouncement, ApiEvent, ApiGallery, ApiImage, ApiMicrosite, ApiMicrositeContent, ApiRsvp, ApiUser, ApiWish } from "@/lib/api";
 import type { ApiGalleryInteractionState } from "@/lib/api";
 
 async function parseError(response: Response): Promise<string> {
@@ -65,6 +65,10 @@ export async function coupleChangePassword(currentPassword: string, newPassword:
 
 export async function coupleGetMe(): Promise<ApiUser> {
   return internalFetch<ApiUser>("/api/couple/auth/me");
+}
+
+export async function coupleListMyMicrosites(): Promise<ApiMicrosite[]> {
+  return internalFetch<ApiMicrosite[]>("/api/couple/backend/microsites/mine");
 }
 
 export async function coupleGetMicrositeContent(slug: string): Promise<ApiMicrositeContent | null> {
@@ -183,6 +187,7 @@ export async function coupleUpdateMicrositeContent(
     story?: string | null;
     wedding_date?: string | null;
     location?: string | null;
+    custom_domain?: string | null;
     hero_title?: string | null;
     hero_subtitle?: string | null;
     hero_image_url?: string | null;

@@ -36,6 +36,7 @@ import {
 } from "@/lib/coupleClient";
 import type { ApiAnnouncement, ApiEvent, ApiGallery, ApiImage, ApiMicrositeContent, ApiRsvp, ApiUser, ApiWish } from "@/lib/api";
 import { getLocalUploadFallbackUrl, resolveAssetUrl } from "@/lib/assetUrl";
+import { buildMicrositePublicUrl } from "@/lib/domainRouting";
 
 type CoupleTab = "home" | "gallery" | "events" | "announcements" | "notifications" | "rsvp" | "wishes";
 type EventSummary = { attending: boolean; adults: number; kids: number };
@@ -59,7 +60,7 @@ type TabGroup = { label?: string; items: Array<{ id: CoupleTab; label: string }>
 const TAB_GROUPS: TabGroup[] = [
   {
     items: [
-      { id: "home", label: "Home" },
+      { id: "home", label: "Website" },
       { id: "gallery", label: "Gallery" },
       { id: "events", label: "Events" },
       { id: "rsvp", label: "RSVP" },
@@ -210,6 +211,7 @@ export default function CoupleDashboardPage({
   const [storyText, setStoryText] = useState("");
   const [weddingDateValue, setWeddingDateValue] = useState("");
   const [locationText, setLocationText] = useState("");
+  const [customDomain, setCustomDomain] = useState("");
   const [heroImageUrl, setHeroImageUrl] = useState("");
   const [heroVideoUrl, setHeroVideoUrl] = useState("");
   const [backgroundSongTitle, setBackgroundSongTitle] = useState("");
@@ -270,15 +272,16 @@ export default function CoupleDashboardPage({
     [galleryImagesById]
   );
   const micrositeUrl = useMemo(() => {
-    if (typeof window === "undefined") return `/${slug}`;
-    return `${window.location.origin}/${slug}`;
-  }, [slug]);
+    const origin = typeof window === "undefined" ? undefined : window.location.origin;
+    return buildMicrositePublicUrl({ custom_domain: customDomain || null, slug }, origin);
+  }, [customDomain, slug]);
   const micrositePreviewUrl = useMemo(() => `${micrositeUrl}${micrositeUrl.includes("?") ? "&" : "?"}portal_preview=${previewVersion}`, [micrositeUrl, previewVersion]);
   const homeDraftPayload = useMemo(() => ({
     bride_name: brideName,
     groom_name: groomName,
     wedding_date: weddingDateValue ? `${weddingDateValue}T11:00:00` : null,
     location: locationText,
+    custom_domain: customDomain || null,
     hero_image_url: heroImageUrl,
     hero_video_url: heroVideoUrl,
     background_song_title: backgroundSongTitle,
@@ -304,6 +307,7 @@ export default function CoupleDashboardPage({
     groomName,
     weddingDateValue,
     locationText,
+    customDomain,
     heroImageUrl,
     heroVideoUrl,
     backgroundSongTitle,
@@ -332,6 +336,7 @@ export default function CoupleDashboardPage({
       groom_name: content.couple.groom_name || "",
       wedding_date: content.microsite.wedding_date ? content.microsite.wedding_date.slice(0, 19) : null,
       location: content.microsite.location || "",
+      custom_domain: content.microsite.custom_domain || null,
       hero_image_url: content.microsite.hero_image_url || "",
       hero_video_url: content.microsite.hero_video_url || "",
       background_song_title: content.microsite.background_song_title || "",
@@ -415,6 +420,7 @@ export default function CoupleDashboardPage({
         setStoryText(micrositeContent.couple.story || "");
         setWeddingDateValue(micrositeContent.microsite.wedding_date ? micrositeContent.microsite.wedding_date.slice(0, 10) : "");
         setLocationText(micrositeContent.microsite.location || "");
+        setCustomDomain(micrositeContent.microsite.custom_domain || "");
         setHeroImageUrl(micrositeContent.microsite.hero_image_url || "");
         setHeroVideoUrl(micrositeContent.microsite.hero_video_url || "");
         setBackgroundSongTitle(micrositeContent.microsite.background_song_title || "");
@@ -528,7 +534,7 @@ export default function CoupleDashboardPage({
       setHasPreviewChanges(true);
     } catch (err) {
       setHomeSaveState("error");
-      const message = err instanceof Error ? err.message : "Failed to update home content";
+      const message = err instanceof Error ? err.message : "Failed to update website content";
       setHomeSaveMessage(message);
       setStatus(message);
     }
@@ -1128,7 +1134,7 @@ export default function CoupleDashboardPage({
                 <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                   <div>
                     <p className="text-xs uppercase tracking-[0.18em] text-white/45">Site Settings</p>
-                    <h2 className="mt-1 text-xl font-serif">Home Settings</h2>
+                    <h2 className="mt-1 text-xl font-serif">Website Editor</h2>
                   </div>
                   <div className="text-right">
                     <p className="text-xs uppercase tracking-[0.16em] text-white/45">
@@ -1153,6 +1159,22 @@ export default function CoupleDashboardPage({
                       <input value={brideName} onChange={(event) => setBrideName(event.target.value)} className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2" />
                     </label>
                   </div>
+                </section>
+
+                <section className="space-y-3">
+                  <div>
+                    <h3 className="text-lg font-serif text-white/90">Custom Domain</h3>
+                    <p className="text-sm text-white/55">Optional. Point your wedding domain to Fotryx and we will serve this microsite from that host.</p>
+                  </div>
+                  <label className="block text-sm text-white/80 space-y-1">
+                    <span>Wedding Domain</span>
+                    <input
+                      value={customDomain}
+                      onChange={(event) => setCustomDomain(event.target.value)}
+                      className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2"
+                      placeholder="wedding.yourdomain.com"
+                    />
+                  </label>
                 </section>
 
                 <section className="space-y-3">

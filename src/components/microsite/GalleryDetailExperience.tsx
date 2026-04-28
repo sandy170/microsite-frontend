@@ -20,9 +20,11 @@ const PAGE_SIZE = 24;
 export function GalleryDetailExperience({
   slug,
   galleryId,
+  publicBasePath,
 }: Readonly<{
   slug: string;
   galleryId: number;
+  publicBasePath?: string;
 }>) {
   const [content, setContent] = useState<ApiMicrositeContent | null>(null);
   const [galleryImages, setGalleryImages] = useState<ApiImage[]>([]);
@@ -113,13 +115,15 @@ export function GalleryDetailExperience({
     }
   }
 
+  const micrositeHref = publicBasePath ?? `/${slug}`;
+
   return (
     <main className="luxury-noise luxury-vignette min-h-screen bg-[var(--background)] px-6 py-10 text-[var(--foreground)]">
       <div className="mx-auto max-w-6xl space-y-8">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-3">
             <Link
-              href={`/${slug}#gallery`}
+              href={`${micrositeHref || "/"}#gallery`}
               className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.18em] text-white/55 transition-colors hover:text-[var(--gold)]"
             >
               <ArrowLeft size={16} />

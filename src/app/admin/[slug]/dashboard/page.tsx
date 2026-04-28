@@ -409,14 +409,14 @@ export default function AdminDashboardPage({
             email: photographerEmail.trim(),
             full_name: photographerName.trim(),
             role: "photographer",
-            photographer_id: content.microsite.photographer_id,
+            photographer_id: content.microsite.photographer_id ?? undefined,
           })
         : await adminCreatePortalUser({
             email: photographerEmail.trim(),
             full_name: photographerName.trim(),
             password: photographerPassword,
             role: "photographer",
-            photographer_id: content.microsite.photographer_id,
+            photographer_id: content.microsite.photographer_id ?? undefined,
           });
       setStatus(
         photographerSendInviteLink

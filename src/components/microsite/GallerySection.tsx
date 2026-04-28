@@ -17,10 +17,12 @@ type GalleryWithImages = {
 export function GallerySection({
   collections,
   slug,
+  publicBasePath,
   onImagePreview,
 }: Readonly<{
   collections: GalleryWithImages[];
   slug: string;
+  publicBasePath?: string;
   onImagePreview?: (src: string, alt: string) => void;
 }>) {
   return (
@@ -37,7 +39,8 @@ export function GallerySection({
               const previewImages = images.slice(0, 3);
               const totalCount = total_images ?? images.length;
               const showViewMore = totalCount > 3;
-              const href = `/${slug}/gallery/${gallery.id}`;
+              const basePath = publicBasePath ?? `/${slug}`;
+              const href = `${basePath.replace(/\/+$/, "")}/gallery/${gallery.id}`;
               return (
                 <motion.article
                   key={gallery.id}
