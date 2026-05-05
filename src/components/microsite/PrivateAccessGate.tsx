@@ -26,6 +26,9 @@ export function PrivateAccessGate({
       >
         <h1 className="text-3xl font-serif">Private Wedding Site</h1>
         <p className="text-white/70 text-sm">Enter the wedding access code to unlock this microsite.</p>
+        <p className="text-white/50 text-sm">
+          Your code is only used for this private microsite. If the code has changed, ask the couple or photographer for the latest invite details.
+        </p>
         <input
           value={input}
           onChange={(event) => setInput(event.target.value)}
@@ -36,7 +39,7 @@ export function PrivateAccessGate({
         <Button type="submit" className="w-full justify-center">
           Unlock
         </Button>
-        {error ? <p className="text-sm text-red-300">{error}</p> : null}
+        {error ? <p className="text-sm text-red-300">Unable to unlock the microsite. {error}</p> : null}
       </form>
     </main>
   );

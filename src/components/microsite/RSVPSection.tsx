@@ -7,6 +7,9 @@ import { Button } from "@/components/ui/Button";
 import { SectionWrapper } from "@/components/ui/SectionWrapper";
 import { submitRsvp } from "@/lib/api";
 
+const ORNAMENT = "\u2726";
+const DIVIDER = `\u2014\u2014 ${ORNAMENT} \u2014\u2014`;
+
 function formatEventLabel(title: string) {
   return title
     .trim()
@@ -105,7 +108,7 @@ export function RSVPSection({
     if (!isValidUsPhoneNumber(phoneNumber)) {
       setInvalidPhone(true);
       setStatusTone("error");
-      setStatus("Please enter a valid phone number");
+      setStatus("Please enter a valid phone number so we can connect your RSVP to the right guest record.");
       return;
     }
     if (selectedEvents.length === 0) {
@@ -185,9 +188,9 @@ export function RSVPSection({
       const message = err instanceof Error ? err.message : "RSVP submission failed";
       setStatusTone("error");
       if (message.includes("500")) {
-        setStatus("RSVP submission failed on server. Please run backend migration: alembic upgrade head");
+        setStatus("We could not submit your RSVP right now because the server is not fully ready yet. Please try again shortly.");
       } else {
-        setStatus(message);
+        setStatus(message || "We could not submit your RSVP right now. Please try again.");
       }
     } finally {
       setLoading(false);
@@ -204,10 +207,13 @@ export function RSVPSection({
           onSubmit={handleSubmit}
           className="mx-auto max-w-[560px] space-y-5 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 text-center sm:p-8 md:p-10"
         >
-          <p className="text-2xl text-[var(--gold)]">✦</p>
+          <p className="text-2xl text-[var(--gold)]">{ORNAMENT}</p>
           <p className="text-white/80">We would be honored by your presence</p>
           <p className="text-white text-lg">Will you celebrate with us?</p>
-          <div className="text-[var(--gold)]/80 text-sm tracking-[0.2em]">—— ✦ ——</div>
+          <div className="text-[var(--gold)]/80 text-sm tracking-[0.2em]">{DIVIDER}</div>
+          <p className="mx-auto max-w-md text-sm leading-6 text-white/58">
+            Choose your response first, then complete the short details below. If you are attending, please add your headcount for each selected event.
+          </p>
 
           <div className="flex flex-wrap gap-3 justify-center">
             <Button
@@ -264,7 +270,7 @@ export function RSVPSection({
               >
                 {attending === false ? (
                   <p className="rounded-md border border-[rgba(212,175,55,0.3)] bg-[rgba(212,175,55,0.08)] p-3 text-sm text-white/85">
-                    We&apos;re sorry you can&apos;t make it.
+                    We&apos;re sorry you can&apos;t make it. You can still leave a note so the couple knows you were thinking of them.
                   </p>
                 ) : null}
 
@@ -290,6 +296,9 @@ export function RSVPSection({
                   pattern="[0-9()\\-\\s+]{10,}"
                   required
                 />
+                <p className="text-xs leading-5 text-white/52">
+                  Use the phone number the couple or photographer is most likely to recognize for your invitation.
+                </p>
                 <input
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -299,74 +308,75 @@ export function RSVPSection({
                 />
 
                 {attending === true ? (
-                  <>
-                    <fieldset className={`space-y-2 rounded-lg ${invalidEventSelection ? "border border-red-400/70 p-3" : ""}`}>
-                      <legend className="text-sm text-white/80">Events selection</legend>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {eventOptions.map((eventItem) => (
-                          <div
-                            key={eventItem.id}
-                            className={`rounded-md border bg-[var(--surface)] px-3 py-2 text-sm space-y-3 ${
-                              invalidEventIds.includes(eventItem.id) ? "border-red-400 ring-1 ring-red-400/70" : "border-white/15"
-                            }`}
-                          >
-                            <label className="flex items-center gap-2">
-                              <input
-                                type="checkbox"
-                                checked={selectedEvents.includes(eventItem.id)}
-                                onChange={() => toggleEvent(eventItem.id)}
-                              />
-                              <span>{formatEventLabel(eventItem.title)}</span>
-                            </label>
-                            {selectedEvents.includes(eventItem.id) ? (
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                <label className="text-sm text-white/80 block">
-                                  <span className="block mb-1">Adults</span>
-                                  <input
-                                    type="number"
-                                    min={0}
-                                    max={10}
-                                    value={eventCounts[String(eventItem.id)]?.adults ?? 0}
-                                    onChange={(e) =>
-                                      setEventCounts((current) => ({
-                                        ...current,
-                                        [String(eventItem.id)]: {
-                                          adults: Number(e.target.value || 0),
-                                          kids: current[String(eventItem.id)]?.kids ?? 0,
-                                        },
-                                      }))
-                                    }
-                                    className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2 text-white"
-                                    required
-                                  />
-                                </label>
-                                <label className="text-sm text-white/80 block">
-                                  <span className="block mb-1">Kids</span>
-                                  <input
-                                    type="number"
-                                    min={0}
-                                    max={10}
-                                    value={eventCounts[String(eventItem.id)]?.kids ?? 0}
-                                    onChange={(e) =>
-                                      setEventCounts((current) => ({
-                                        ...current,
-                                        [String(eventItem.id)]: {
-                                          adults: current[String(eventItem.id)]?.adults ?? 0,
-                                          kids: Number(e.target.value || 0),
-                                        },
-                                      }))
-                                    }
-                                    className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2 text-white"
-                                    required
-                                  />
-                                </label>
-                              </div>
-                            ) : null}
-                          </div>
-                        ))}
-                      </div>
-                    </fieldset>
-                  </>
+                  <fieldset className={`space-y-2 rounded-lg ${invalidEventSelection ? "border border-red-400/70 p-3" : ""}`}>
+                    <legend className="text-sm text-white/80">Events selection</legend>
+                    <p className="text-xs leading-5 text-white/52">
+                      Select every event you plan to attend, then add the adult and kids count for each one.
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {eventOptions.map((eventItem) => (
+                        <div
+                          key={eventItem.id}
+                          className={`rounded-md border bg-[var(--surface)] px-3 py-2 text-sm space-y-3 ${
+                            invalidEventIds.includes(eventItem.id) ? "border-red-400 ring-1 ring-red-400/70" : "border-white/15"
+                          }`}
+                        >
+                          <label className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={selectedEvents.includes(eventItem.id)}
+                              onChange={() => toggleEvent(eventItem.id)}
+                            />
+                            <span>{formatEventLabel(eventItem.title)}</span>
+                          </label>
+                          {selectedEvents.includes(eventItem.id) ? (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <label className="text-sm text-white/80 block">
+                                <span className="block mb-1">Adults</span>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={10}
+                                  value={eventCounts[String(eventItem.id)]?.adults ?? 0}
+                                  onChange={(e) =>
+                                    setEventCounts((current) => ({
+                                      ...current,
+                                      [String(eventItem.id)]: {
+                                        adults: Number(e.target.value || 0),
+                                        kids: current[String(eventItem.id)]?.kids ?? 0,
+                                      },
+                                    }))
+                                  }
+                                  className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2 text-white"
+                                  required
+                                />
+                              </label>
+                              <label className="text-sm text-white/80 block">
+                                <span className="block mb-1">Kids</span>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={10}
+                                  value={eventCounts[String(eventItem.id)]?.kids ?? 0}
+                                  onChange={(e) =>
+                                    setEventCounts((current) => ({
+                                      ...current,
+                                      [String(eventItem.id)]: {
+                                        adults: current[String(eventItem.id)]?.adults ?? 0,
+                                        kids: Number(e.target.value || 0),
+                                      },
+                                    }))
+                                  }
+                                  className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2 text-white"
+                                  required
+                                />
+                              </label>
+                            </div>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                  </fieldset>
                 ) : null}
 
                 <textarea
@@ -377,14 +387,22 @@ export function RSVPSection({
                 />
 
                 <Button type="submit" disabled={loading} className="w-full justify-center">
-                  {loading ? "Sending..." : attending ? "Submit RSVP" : "Send Wishes"}
+                  {loading ? "Sending..." : attending ? "Submit RSVP" : "Send Response"}
                 </Button>
               </motion.div>
             ) : null}
           </AnimatePresence>
 
           {status ? (
-            <p className={`text-sm ${statusTone === "error" ? "text-red-400" : "text-emerald-300"}`}>{status}</p>
+            <div
+              className={`rounded-xl border px-4 py-3 text-left text-sm leading-6 ${
+                statusTone === "error"
+                  ? "border-rose-400/25 bg-rose-500/10 text-rose-100"
+                  : "border-emerald-400/25 bg-emerald-500/10 text-emerald-100"
+              }`}
+            >
+              {status}
+            </div>
           ) : null}
         </form>
       </div>

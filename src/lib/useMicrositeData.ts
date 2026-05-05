@@ -28,11 +28,21 @@ async function fetchGalleriesThrottled(
     const batch = galleries.slice(i, i + GALLERY_FETCH_CONCURRENCY);
     const batchResults = await Promise.all(
       batch.map(async (gallery) => {
-        const firstPage = await listImagesPaged(gallery.id, 1, 8, true, accessCode);
-        return { gallery, images: firstPage.items, total_images: firstPage.total };
+        try {
+          const firstPage = await listImagesPaged(gallery.id, 1, 8, true, accessCode);
+          return { gallery, images: firstPage.items, total_images: firstPage.total };
+        } catch (err) {
+          // Some seeded or operational galleries may exist for uploads/admin work
+          // without exposing a public preview feed. Skip those instead of failing
+          // the entire microsite experience.
+          if (err instanceof ApiError && (err.status === 403 || err.status === 404)) {
+            return null;
+          }
+          throw err;
+        }
       }),
     );
-    results.push(...batchResults);
+    results.push(...batchResults.filter((result): result is GalleryWithImages => result !== null));
   }
 
   return results;

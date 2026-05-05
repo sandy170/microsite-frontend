@@ -56,11 +56,12 @@ type RsvpColumnId =
 type RsvpColumn = { id: RsvpColumnId; label: string; getValue: (row: GuestRsvpSummary) => string };
 type EventType = ApiEvent["event_type"];
 type TabGroup = { label?: string; items: Array<{ id: CoupleTab; label: string }> };
+type StatusTone = "info" | "success" | "error";
 
 const TAB_GROUPS: TabGroup[] = [
   {
     items: [
-      { id: "home", label: "Website" },
+      { id: "home", label: "Microsite" },
       { id: "gallery", label: "Gallery" },
       { id: "events", label: "Events" },
       { id: "rsvp", label: "RSVP" },
@@ -206,6 +207,7 @@ export default function CoupleDashboardPage({
   const [announcementBody, setAnnouncementBody] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const [statusTone, setStatusTone] = useState<StatusTone>("info");
   const [isPublic, setIsPublic] = useState(true);
   const [downloadPolicy, setDownloadPolicy] = useState<"guests" | "none" | "couple_only">("guests");
   const [storyText, setStoryText] = useState("");
@@ -253,6 +255,10 @@ export default function CoupleDashboardPage({
   const [homeSaveMessage, setHomeSaveMessage] = useState("No unsaved changes.");
   const [previewVersion, setPreviewVersion] = useState(0);
   const [hasPreviewChanges, setHasPreviewChanges] = useState(false);
+  const [isSavingNotificationSettings, setIsSavingNotificationSettings] = useState(false);
+  const [isSavingNotificationTemplates, setIsSavingNotificationTemplates] = useState(false);
+  const [isPostingAnnouncement, setIsPostingAnnouncement] = useState(false);
+  const [isCreatingGallery, setIsCreatingGallery] = useState(false);
 
   const micrositeId = content?.microsite.id;
   const rsvpSummaryRows = useMemo(() => summarizeRsvps(rsvps), [rsvps]);
@@ -375,6 +381,11 @@ export default function CoupleDashboardPage({
     return counts;
   }, [rsvps]);
 
+  function showStatus(message: string, tone: StatusTone = "info") {
+    setStatus(message);
+    setStatusTone(tone);
+  }
+
   async function refreshGalleryData(nextSelectedGalleryId?: number | null) {
     if (!micrositeId) return;
     const galleryRows = await coupleListGalleries(micrositeId);
@@ -401,7 +412,7 @@ export default function CoupleDashboardPage({
     async function load() {
       try {
         const [me, micrositeContent] = await Promise.all([coupleGetMe(), coupleGetMicrositeContent(slug)]);
-        if (!micrositeContent) return setStatus("Microsite not found");
+        if (!micrositeContent) return showStatus("Microsite not found", "error");
         setUser(me);
         setContent(micrositeContent);
         setAnnouncements(micrositeContent.announcements || []);
@@ -472,7 +483,7 @@ export default function CoupleDashboardPage({
       } catch (err) {
         const message = err instanceof Error ? err.message : "Failed to load dashboard";
         if (message.includes("401")) return router.replace(`/couple/login?next=/couple/${slug}/dashboard`);
-        setStatus(message);
+        showStatus(message, "error");
       }
     }
     void load();
@@ -534,9 +545,9 @@ export default function CoupleDashboardPage({
       setHasPreviewChanges(true);
     } catch (err) {
       setHomeSaveState("error");
-      const message = err instanceof Error ? err.message : "Failed to update website content";
+      const message = err instanceof Error ? err.message : "Failed to update microsite content";
       setHomeSaveMessage(message);
-      setStatus(message);
+      showStatus(message, "error");
     }
   }
 
@@ -547,6 +558,7 @@ export default function CoupleDashboardPage({
 
   async function handleNotificationSettingsSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setIsSavingNotificationSettings(true);
     try {
       const updated = await coupleUpdateMicrositeContent(slug, {
         rsvp_email_notifications_enabled: rsvpEmailEnabled,
@@ -554,14 +566,17 @@ export default function CoupleDashboardPage({
         event_reminder_enabled: eventReminderEnabled,
       });
       setContent(updated);
-      setStatus("Notification settings updated.");
+      showStatus("Notification settings updated.", "success");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Failed to update notification settings");
+      showStatus(err instanceof Error ? err.message : "Failed to update notification settings", "error");
+    } finally {
+      setIsSavingNotificationSettings(false);
     }
   }
 
   async function handleNotificationTemplateSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setIsSavingNotificationTemplates(true);
     try {
       const updated = await coupleUpdateMicrositeContent(slug, {
         rsvp_confirmation_subject: rsvpConfirmationSubject,
@@ -570,33 +585,35 @@ export default function CoupleDashboardPage({
         event_reminder_body: eventReminderBody,
       });
       setContent(updated);
-      setStatus("Email templates updated.");
+      showStatus("Email templates updated.", "success");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Failed to update email templates");
+      showStatus(err instanceof Error ? err.message : "Failed to update email templates", "error");
+    } finally {
+      setIsSavingNotificationTemplates(false);
     }
   }
 
   async function copyTemplateToken(token: string) {
     try {
       await navigator.clipboard.writeText(token);
-      setStatus(`Copied ${token}`);
+      showStatus(`Copied ${token}`, "success");
     } catch {
-      setStatus(`Copy failed for ${token}`);
+      showStatus(`Copy failed for ${token}`, "error");
     }
   }
 
   async function copyMicrositeUrl() {
     try {
       await navigator.clipboard.writeText(micrositeUrl);
-      setStatus("Microsite link copied.");
+      showStatus("Microsite link copied.", "success");
     } catch {
-      setStatus("Failed to copy microsite link.");
+      showStatus("Failed to copy microsite link.", "error");
     }
   }
 
   function refreshMicrositePreview() {
     if (hasUnsavedHomeChanges) {
-      setStatus("Save home changes before refreshing the preview.");
+      showStatus("Save microsite changes before refreshing the preview.", "error");
       return;
     }
     setPreviewVersion((current) => current + 1);
@@ -607,9 +624,9 @@ export default function CoupleDashboardPage({
     try {
       await coupleSetDownloadPolicy(micrositeId ?? 0, nextValue);
       setDownloadPolicy(nextValue);
-      setStatus("Download permissions updated.");
+      showStatus("Download permissions updated.", "success");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Failed to update download policy");
+      showStatus(err instanceof Error ? err.message : "Failed to update download policy", "error");
     }
   }
 
@@ -667,20 +684,24 @@ export default function CoupleDashboardPage({
   async function handleCreateGallery(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!micrositeId) return;
+    setIsCreatingGallery(true);
     try {
       const created = await coupleCreateGallery({ microsite_id: micrositeId, title: galleryTitle, is_public: true });
       setGalleryTitle("");
       await refreshGalleryData(created.id);
       setActiveTab("gallery");
-      setStatus("Gallery created.");
+      showStatus("Gallery created.", "success");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Failed to create gallery");
+      showStatus(err instanceof Error ? err.message : "Failed to create gallery", "error");
+    } finally {
+      setIsCreatingGallery(false);
     }
   }
 
   async function handleAnnouncement(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!micrositeId) return;
+    setIsPostingAnnouncement(true);
     try {
       const created = await couplePostAnnouncement({
         microsite_id: micrositeId,
@@ -690,9 +711,11 @@ export default function CoupleDashboardPage({
       setAnnouncements((current) => [created, ...current]);
       setAnnouncementTitle("");
       setAnnouncementBody("");
-      setStatus("Announcement posted.");
+      showStatus("Announcement posted.", "success");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Failed to post announcement");
+      showStatus(err instanceof Error ? err.message : "Failed to post announcement", "error");
+    } finally {
+      setIsPostingAnnouncement(false);
     }
   }
 
@@ -835,9 +858,9 @@ export default function CoupleDashboardPage({
     try {
       await coupleUpdateMicrositeVisibility(slug, nextValue);
       setIsPublic(nextValue);
-      setStatus(`Microsite is now ${nextValue ? "public" : "private"}.`);
+      showStatus(`Microsite is now ${nextValue ? "public" : "private"}.`, "success");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Failed to update visibility");
+      showStatus(err instanceof Error ? err.message : "Failed to update visibility", "error");
     }
   }
 
@@ -1101,7 +1124,19 @@ export default function CoupleDashboardPage({
           </div>
         </header>
 
-        {status ? <div className="border border-[var(--border)] rounded-lg px-4 py-3 text-sm bg-[var(--surface)]">{status}</div> : null}
+        {status ? (
+          <div
+            className={`rounded-lg px-4 py-3 text-sm ${
+              statusTone === "success"
+                ? "border border-emerald-400/25 bg-emerald-500/10 text-emerald-100"
+                : statusTone === "error"
+                  ? "border border-rose-400/25 bg-rose-500/10 text-rose-100"
+                  : "border border-[var(--border)] bg-[var(--surface)] text-white/80"
+            }`}
+          >
+            {status}
+          </div>
+        ) : null}
         {activeTab === "home" ? (
           <div className="space-y-6">
             <section className="space-y-3">
@@ -1134,7 +1169,7 @@ export default function CoupleDashboardPage({
                 <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                   <div>
                     <p className="text-xs uppercase tracking-[0.18em] text-white/45">Site Settings</p>
-                    <h2 className="mt-1 text-xl font-serif">Website Editor</h2>
+                    <h2 className="mt-1 text-xl font-serif">Microsite Editor</h2>
                   </div>
                   <div className="text-right">
                     <p className="text-xs uppercase tracking-[0.16em] text-white/45">
@@ -1567,8 +1602,11 @@ export default function CoupleDashboardPage({
             <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <form onSubmit={handleCreateGallery} className="border border-[var(--border)] rounded-xl p-5 bg-[var(--card)] space-y-3">
                 <h2 className="text-xl font-serif">Gallery Management</h2>
+                <p className="text-sm text-white/60">Create a gallery first so uploads and approvals stay organized for guests.</p>
                 <input value={galleryTitle} onChange={(event) => setGalleryTitle(event.target.value)} placeholder="New gallery title" className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2" required />
-                <Button type="submit">Create Gallery</Button>
+                <Button type="submit" disabled={isCreatingGallery}>
+                  {isCreatingGallery ? "Creating..." : "Create Gallery"}
+                </Button>
               </form>
               <form onSubmit={handleUploadPhoto} className="border border-[var(--border)] rounded-xl p-5 bg-[var(--card)] space-y-3">
                 <h2 className="text-xl font-serif">Upload Photos</h2>
@@ -1805,6 +1843,7 @@ export default function CoupleDashboardPage({
             <section className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,420px),1fr]">
               <form onSubmit={handleAnnouncement} className="border border-[var(--border)] rounded-xl p-5 bg-[var(--card)] space-y-3">
                 <h2 className="text-xl font-serif">Post Announcement</h2>
+                <p className="text-sm text-white/60">Share schedule changes, reminders, or quick updates that guests should see right away.</p>
                 <input
                   value={announcementTitle}
                   onChange={(event) => setAnnouncementTitle(event.target.value)}
@@ -1819,7 +1858,9 @@ export default function CoupleDashboardPage({
                   className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2 min-h-28"
                   required
                 />
-                <Button type="submit">Post</Button>
+                <Button type="submit" disabled={isPostingAnnouncement}>
+                  {isPostingAnnouncement ? "Posting..." : "Post"}
+                </Button>
               </form>
 
               <section className="border border-[var(--border)] rounded-xl p-5 bg-[var(--card)] space-y-4">
@@ -1872,7 +1913,9 @@ export default function CoupleDashboardPage({
                   </span>
                 </label>
                 <div className="flex justify-end">
-                  <Button type="submit">Save Settings</Button>
+                  <Button type="submit" disabled={isSavingNotificationSettings}>
+                    {isSavingNotificationSettings ? "Saving..." : "Save Settings"}
+                  </Button>
                 </div>
               </form>
             </section>
@@ -2010,7 +2053,9 @@ export default function CoupleDashboardPage({
                 </div>
 
                 <div className="flex justify-end">
-                  <Button type="submit">Save Templates</Button>
+                  <Button type="submit" disabled={isSavingNotificationTemplates}>
+                    {isSavingNotificationTemplates ? "Saving..." : "Save Templates"}
+                  </Button>
                 </div>
               </form>
             </section>
