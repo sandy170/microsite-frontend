@@ -64,6 +64,25 @@ export async function adminGetMe(): Promise<ApiUser> {
   return internalFetch<ApiUser>("/api/admin/auth/me");
 }
 
+export async function adminListPortalUsers(filters?: {
+  role?: "admin" | "photographer" | "couple";
+  photographer_id?: number;
+  couple_id?: number;
+}): Promise<ApiUser[]> {
+  const search = new URLSearchParams();
+  if (filters?.role) {
+    search.set("role", filters.role);
+  }
+  if (typeof filters?.photographer_id === "number") {
+    search.set("photographer_id", String(filters.photographer_id));
+  }
+  if (typeof filters?.couple_id === "number") {
+    search.set("couple_id", String(filters.couple_id));
+  }
+  const query = search.toString();
+  return internalFetch<ApiUser[]>(`/api/admin/backend/auth/users${query ? `?${query}` : ""}`);
+}
+
 export async function adminGetMicrositeContent(slug: string): Promise<ApiMicrositeContent | null> {
   try {
     return await internalFetch<ApiMicrositeContent>(`/api/admin/microsites/${slug}/content`);

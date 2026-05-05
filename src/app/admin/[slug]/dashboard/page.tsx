@@ -1,6 +1,7 @@
 'use client';
 
 import { FormEvent, use, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/Button";
@@ -19,6 +20,7 @@ import {
   adminListGalleries,
   adminListImages,
   adminListPhotographers,
+  adminListPortalUsers,
   adminListRsvps,
   adminListWishes,
   adminLogout,
@@ -32,6 +34,7 @@ import {
   adminUploadImage,
 } from "@/lib/adminClient";
 import type { ApiCouple, ApiGallery, ApiImage, ApiMicrositeContent, ApiPhotographer, ApiRsvp, ApiUser, ApiWish } from "@/lib/api";
+import { buildMicrositePublicUrl } from "@/lib/domainRouting";
 
 type EventSummary = {
   attending: boolean;
@@ -48,6 +51,8 @@ type GuestRsvpSummary = {
   wedding: EventSummary;
   note: string;
 };
+
+type StatusTone = "info" | "success" | "error";
 
 function emptyEventSummary(): EventSummary {
   return { attending: false, adults: 0, kids: 0 };
@@ -103,6 +108,7 @@ export default function AdminDashboardPage({
   const [pendingWishes, setPendingWishes] = useState<ApiWish[]>([]);
   const [rsvps, setRsvps] = useState<ApiRsvp[]>([]);
   const [status, setStatus] = useState<string | null>(null);
+  const [statusTone, setStatusTone] = useState<StatusTone>("info");
 
   const [galleryTitle, setGalleryTitle] = useState("");
   const [announcementTitle, setAnnouncementTitle] = useState("");
@@ -112,6 +118,8 @@ export default function AdminDashboardPage({
   const [isPublic, setIsPublic] = useState(true);
   const [downloadPolicy, setDownloadPolicy] = useState<"guests" | "none" | "couple_only">("guests");
   const [topLikedPhotos, setTopLikedPhotos] = useState<Array<{ image: ApiImage; likes: number }>>([]);
+  const [photographerPortalUser, setPhotographerPortalUser] = useState<ApiUser | null>(null);
+  const [couplePortalUser, setCouplePortalUser] = useState<ApiUser | null>(null);
   const [setupPhotographerName, setSetupPhotographerName] = useState("");
   const [setupPhotographerSlug, setSetupPhotographerSlug] = useState("");
   const [setupPhotographerEmail, setSetupPhotographerEmail] = useState("");
@@ -136,6 +144,13 @@ export default function AdminDashboardPage({
   const [downloadActivityEmailEnabled, setDownloadActivityEmailEnabled] = useState(true);
   const [eventReminderEnabled, setEventReminderEnabled] = useState(false);
   const [eventReminderSummaryEnabled, setEventReminderSummaryEnabled] = useState(true);
+  const [isCreatingPhotographerProfile, setIsCreatingPhotographerProfile] = useState(false);
+  const [isCreatingCoupleProfile, setIsCreatingCoupleProfile] = useState(false);
+  const [isCreatingMicrosite, setIsCreatingMicrosite] = useState(false);
+  const [isCreatingPhotographerAccount, setIsCreatingPhotographerAccount] = useState(false);
+  const [isCreatingCoupleAccount, setIsCreatingCoupleAccount] = useState(false);
+  const [isSavingNotificationSettings, setIsSavingNotificationSettings] = useState(false);
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
 
   const micrositeId = content?.microsite.id;
   const micrositeName = useMemo(() => {
@@ -143,6 +158,80 @@ export default function AdminDashboardPage({
     return content.couple_display_name;
   }, [content, slug]);
   const rsvpSummaryRows = useMemo(() => summarizeRsvps(rsvps), [rsvps]);
+  const setupChecklist = useMemo(
+    () => [
+      {
+        label: "Photographer profile",
+        done: photographers.length > 0,
+        detail: photographers.length > 0
+          ? `${photographers.length} profile${photographers.length === 1 ? "" : "s"} available`
+          : "Create the photographer record first.",
+      },
+      {
+        label: "Couple profile",
+        done: couples.length > 0,
+        detail: couples.length > 0
+          ? `${couples.length} couple profile${couples.length === 1 ? "" : "s"} available`
+          : "Create the couple record before the microsite.",
+      },
+      {
+        label: "Microsite link",
+        done: Boolean(content?.microsite?.id),
+        detail: content?.microsite?.slug
+          ? `Current microsite: ${content.microsite.slug}`
+          : "Create a microsite to unlock invitations, galleries, and policy controls.",
+      },
+      {
+        label: "Portal access",
+        done: Boolean(photographerPortalUser && couplePortalUser),
+        detail: photographerPortalUser && couplePortalUser
+          ? `Photographer login: ${photographerPortalUser.email}. Couple login: ${couplePortalUser.email}.`
+          : content?.microsite?.photographer_id && content?.couple?.id
+            ? "Create or invite both portal users so the handoff is truly launch-ready."
+            : "Link both personas before sending invites.",
+      },
+    ],
+    [content, couplePortalUser, couples.length, photographerPortalUser, photographers.length]
+  );
+  const completedSetupSteps = setupChecklist.filter((item) => item.done).length;
+  const selectedGallery = useMemo(
+    () => galleries.find((gallery) => gallery.id === selectedGalleryId) ?? null,
+    [galleries, selectedGalleryId]
+  );
+  const micrositePublicUrl = useMemo(() => {
+    if (!content) return null;
+    const origin = typeof window === "undefined" ? undefined : window.location.origin;
+    return buildMicrositePublicUrl(
+      {
+        custom_domain: content.microsite.custom_domain,
+        slug: content.microsite.slug,
+      },
+      origin,
+    );
+  }, [content]);
+  const nextSetupAction = useMemo(() => {
+    if (photographers.length === 0) {
+      return "Create the photographer profile first so the same studio record can be reused across future microsites.";
+    }
+    if (couples.length === 0) {
+      return "Create the couple profile next so the microsite can be linked to the correct people.";
+    }
+    if (!content?.microsite?.id) {
+      return "Create the microsite link next so invites, galleries, and privacy controls have a real destination.";
+    }
+    if (!photographerPortalUser) {
+      return "Create or invite the photographer portal user next so the media handoff is no longer blocked on admin support.";
+    }
+    if (!couplePortalUser) {
+      return "Create or invite the couple portal user next so the launch handoff includes a verified sign-in path.";
+    }
+    return "The core setup path is ready. Use the recovery shortcuts below to verify access, preview the microsite, or lock it down before changes.";
+  }, [content?.microsite?.id, couplePortalUser, couples.length, photographerPortalUser, photographers.length]);
+
+  function showStatus(message: string, tone: StatusTone = "info") {
+    setStatus(message);
+    setStatusTone(tone);
+  }
 
   async function loadSetupData() {
     const [photographerRows, coupleRows] = await Promise.all([
@@ -155,6 +244,26 @@ export default function AdminDashboardPage({
     setSelectedCoupleId((current) => current ?? coupleRows[0]?.id ?? null);
   }
 
+  async function loadPortalAccessState(micrositeContent: ApiMicrositeContent) {
+    const [photographerUsers, coupleUsers] = await Promise.all([
+      micrositeContent.microsite.photographer_id
+        ? adminListPortalUsers({
+            role: "photographer",
+            photographer_id: micrositeContent.microsite.photographer_id,
+          })
+        : Promise.resolve([]),
+      micrositeContent.couple.id
+        ? adminListPortalUsers({
+            role: "couple",
+            couple_id: micrositeContent.couple.id,
+          })
+        : Promise.resolve([]),
+    ]);
+
+    setPhotographerPortalUser(photographerUsers[0] ?? null);
+    setCouplePortalUser(coupleUsers[0] ?? null);
+  }
+
   useEffect(() => {
     async function load() {
       try {
@@ -164,7 +273,7 @@ export default function AdminDashboardPage({
         ]);
         await loadSetupData();
         if (!micrositeContent) {
-          setStatus("Microsite not found");
+          showStatus("Microsite not found", "error");
           setUser(me);
           return;
         }
@@ -193,6 +302,7 @@ export default function AdminDashboardPage({
           adminListWishes(micrositeContent.microsite.id, false),
           adminListRsvps(micrositeContent.microsite.id),
         ]);
+        await loadPortalAccessState(micrositeContent);
         setGalleries(galleryRows);
         setSelectedGalleryId(galleryRows[0]?.id ?? null);
         setPendingWishes(wishRows.filter((w) => !w.is_approved));
@@ -220,7 +330,7 @@ export default function AdminDashboardPage({
           router.replace(`/admin/login?next=/admin/${slug}/dashboard`);
           return;
         }
-        setStatus(message);
+        showStatus(message, "error");
       }
     }
     void load();
@@ -246,22 +356,25 @@ export default function AdminDashboardPage({
       });
       setGalleries((prev) => [created, ...prev]);
       setGalleryTitle("");
-      setStatus("Gallery created");
+      showStatus("Gallery created.", "success");
       if (!selectedGalleryId) setSelectedGalleryId(created.id);
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Failed to create gallery");
+      showStatus(err instanceof Error ? err.message : "Failed to create gallery", "error");
     }
   }
 
   async function handleUploadPhoto(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedGalleryId || !selectedFile) return;
+    setIsUploadingPhoto(true);
     try {
       await adminUploadImage({ gallery_id: selectedGalleryId, file: selectedFile });
       setSelectedFile(null);
-      setStatus("Photo uploaded");
+      showStatus(`Photo uploaded to ${selectedGallery?.title ?? "the selected gallery"}.`, "success");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Photo upload failed");
+      showStatus(err instanceof Error ? err.message : "Photo upload failed", "error");
+    } finally {
+      setIsUploadingPhoto(false);
     }
   }
 
@@ -269,9 +382,9 @@ export default function AdminDashboardPage({
     try {
       await adminApproveWish(wishId);
       setPendingWishes((prev) => prev.filter((wish) => wish.id !== wishId));
-      setStatus("Wish approved");
+      showStatus("Wish approved.", "success");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Approval failed");
+      showStatus(err instanceof Error ? err.message : "Approval failed", "error");
     }
   }
 
@@ -286,9 +399,9 @@ export default function AdminDashboardPage({
       });
       setAnnouncementTitle("");
       setAnnouncementBody("");
-      setStatus("Announcement posted");
+      showStatus("Announcement posted.", "success");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Failed to post announcement");
+      showStatus(err instanceof Error ? err.message : "Failed to post announcement", "error");
     }
   }
 
@@ -296,9 +409,9 @@ export default function AdminDashboardPage({
     try {
       await adminUpdateMicrositeVisibility(slug, nextValue);
       setIsPublic(nextValue);
-      setStatus(`Microsite is now ${nextValue ? "public" : "private"}.`);
+      showStatus(`Microsite is now ${nextValue ? "public" : "private"}.`, "success");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Failed to update visibility");
+      showStatus(err instanceof Error ? err.message : "Failed to update visibility", "error");
     }
   }
 
@@ -308,15 +421,16 @@ export default function AdminDashboardPage({
       try {
         await adminSetDownloadPolicy(micrositeId, value);
         setDownloadPolicy(value);
-        setStatus(`Download policy set to ${value.replace("_", " ")}.`);
+        showStatus(`Download policy set to ${value.replace("_", " ")}.`, "success");
       } catch (err) {
-        setStatus(err instanceof Error ? err.message : "Failed to update download policy");
+        showStatus(err instanceof Error ? err.message : "Failed to update download policy", "error");
       }
     })();
   }
 
   async function handleNotificationSettingsSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setIsSavingNotificationSettings(true);
     try {
       const updated = await adminUpdateMicrositeContent(slug, {
         rsvp_email_notifications_enabled: rsvpEmailEnabled,
@@ -329,9 +443,11 @@ export default function AdminDashboardPage({
         event_reminder_summary_enabled: eventReminderSummaryEnabled,
       });
       setContent(updated);
-      setStatus("Notification settings updated.");
+      showStatus("Notification settings updated.", "success");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Failed to update notification settings");
+      showStatus(err instanceof Error ? err.message : "Failed to update notification settings", "error");
+    } finally {
+      setIsSavingNotificationSettings(false);
     }
   }
 
@@ -346,6 +462,7 @@ export default function AdminDashboardPage({
 
   async function handleCreatePhotographerProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setIsCreatingPhotographerProfile(true);
     try {
       const created = await adminCreatePhotographer({
         name: setupPhotographerName.trim(),
@@ -357,14 +474,17 @@ export default function AdminDashboardPage({
       setSetupPhotographerName("");
       setSetupPhotographerSlug("");
       setSetupPhotographerEmail("");
-      setStatus(`Photographer profile created: ${created.name}`);
+      showStatus(`Photographer profile created: ${created.name}.`, "success");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Failed to create photographer profile");
+      showStatus(err instanceof Error ? err.message : "Failed to create photographer profile", "error");
+    } finally {
+      setIsCreatingPhotographerProfile(false);
     }
   }
 
   async function handleCreateCoupleProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setIsCreatingCoupleProfile(true);
     try {
       const created = await adminCreateCouple({
         bride_name: setupBrideName.trim(),
@@ -374,18 +494,21 @@ export default function AdminDashboardPage({
       setSelectedCoupleId(created.id);
       setSetupBrideName("");
       setSetupGroomName("");
-      setStatus(`Couple profile created: ${created.bride_name} & ${created.groom_name}`);
+      showStatus(`Couple profile created: ${created.bride_name} & ${created.groom_name}.`, "success");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Failed to create couple profile");
+      showStatus(err instanceof Error ? err.message : "Failed to create couple profile", "error");
+    } finally {
+      setIsCreatingCoupleProfile(false);
     }
   }
 
   async function handleCreateMicrosite(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedPhotographerId || !selectedCoupleId) {
-      setStatus("Select both a photographer and a couple before creating a microsite.");
+      showStatus("Select both a photographer and a couple before creating a microsite.", "error");
       return;
     }
+    setIsCreatingMicrosite(true);
     try {
       const created = await adminCreateMicrosite({
         slug: micrositeSlugValue.trim(),
@@ -393,16 +516,19 @@ export default function AdminDashboardPage({
         couple_id: selectedCoupleId,
         is_public: true,
       });
-      setStatus(`Microsite created: ${created.slug}`);
+      showStatus(`Microsite created: ${created.slug}. Redirecting to setup details...`, "success");
       router.push(`/admin/${created.slug}/dashboard`);
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Failed to create microsite");
+      showStatus(err instanceof Error ? err.message : "Failed to create microsite", "error");
+    } finally {
+      setIsCreatingMicrosite(false);
     }
   }
 
   async function handleCreatePhotographerAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!content) return;
+    setIsCreatingPhotographerAccount(true);
     try {
       const created = photographerSendInviteLink
         ? await adminInvitePortalUser({
@@ -418,22 +544,27 @@ export default function AdminDashboardPage({
             role: "photographer",
             photographer_id: content.microsite.photographer_id ?? undefined,
           });
-      setStatus(
+      showStatus(
         photographerSendInviteLink
           ? `Photographer invite link sent: ${created.email}`
-          : `Photographer account created: ${created.email}`
+          : `Photographer account created: ${created.email}`,
+        "success"
       );
+      setPhotographerPortalUser(created);
       setPhotographerEmail("");
       setPhotographerName("");
       setPhotographerPassword("");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Failed to create photographer account");
+      showStatus(err instanceof Error ? err.message : "Failed to create photographer account", "error");
+    } finally {
+      setIsCreatingPhotographerAccount(false);
     }
   }
 
   async function handleCreateCoupleAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!content) return;
+    setIsCreatingCoupleAccount(true);
     try {
       const created = coupleSendInviteLink
         ? await adminInvitePortalUser({
@@ -449,16 +580,20 @@ export default function AdminDashboardPage({
             role: "couple",
             couple_id: content.couple.id,
           });
-      setStatus(
+      showStatus(
         coupleSendInviteLink
           ? `Couple invite link sent: ${created.email}`
-          : `Couple account created: ${created.email}`
+          : `Couple account created: ${created.email}`,
+        "success"
       );
+      setCouplePortalUser(created);
       setCoupleEmail("");
       setCoupleName("");
       setCouplePassword("");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Failed to create couple account");
+      showStatus(err instanceof Error ? err.message : "Failed to create couple account", "error");
+    } finally {
+      setIsCreatingCoupleAccount(false);
     }
   }
 
@@ -477,14 +612,92 @@ export default function AdminDashboardPage({
         </header>
 
         {status ? (
-          <div className="border border-white/10 rounded-lg px-4 py-3 text-sm text-white/80 bg-zinc-900/50">
+          <div
+            className={`rounded-lg px-4 py-3 text-sm ${
+              statusTone === "success"
+                ? "border border-emerald-400/25 bg-emerald-500/10 text-emerald-100"
+                : statusTone === "error"
+                  ? "border border-rose-400/25 bg-rose-500/10 text-rose-100"
+                  : "border border-white/10 bg-zinc-900/50 text-white/80"
+            }`}
+          >
             {status}
           </div>
         ) : null}
 
+        <section className="border border-white/10 rounded-xl p-5 bg-zinc-900/30 space-y-5">
+          <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+            <div>
+              <p className="text-xs uppercase tracking-[0.16em] text-white/50">Guided Setup</p>
+              <h2 className="mt-1 text-2xl font-serif">Operational readiness for this microsite</h2>
+              <p className="mt-2 max-w-2xl text-sm text-white/60">
+                Use this sequence to create the people records, link the microsite, then grant portal access.
+                It turns provisioning into a predictable path instead of a memory test.
+              </p>
+            </div>
+            <div className="rounded-xl border border-[rgba(212,175,55,0.2)] bg-[rgba(212,175,55,0.08)] px-4 py-3 text-sm text-white/85">
+              {completedSetupSteps} of {setupChecklist.length} setup steps ready
+            </div>
+          </div>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+            {setupChecklist.map((item) => (
+              <article
+                key={item.label}
+                className={`rounded-xl border p-4 ${
+                  item.done
+                    ? "border-emerald-400/20 bg-emerald-500/8"
+                    : "border-white/10 bg-black/20"
+                }`}
+              >
+                <p className="text-xs uppercase tracking-[0.14em] text-white/45">{item.label}</p>
+                <p className={`mt-3 text-lg font-medium ${item.done ? "text-emerald-200" : "text-white/85"}`}>
+                  {item.done ? "Ready" : "Needs action"}
+                </p>
+                <p className="mt-2 text-sm leading-6 text-white/60">{item.detail}</p>
+              </article>
+            ))}
+          </div>
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.1fr),minmax(0,0.9fr)]">
+            <article className="rounded-xl border border-[rgba(212,175,55,0.2)] bg-[rgba(212,175,55,0.08)] p-4">
+              <p className="text-xs uppercase tracking-[0.14em] text-white/45">Recommended next action</p>
+              <p className="mt-3 text-base font-medium text-white/90">{nextSetupAction}</p>
+            </article>
+            <article className="rounded-xl border border-white/10 bg-black/20 p-4">
+              <p className="text-xs uppercase tracking-[0.14em] text-white/45">Recovery shortcuts</p>
+              <div className="mt-3 flex flex-wrap gap-3 text-sm">
+                {micrositePublicUrl ? (
+                  <a
+                    href={micrositePublicUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="rounded-full border border-white/15 px-3 py-2 text-white/80 hover:text-white"
+                  >
+                    Open microsite
+                  </a>
+                ) : null}
+                <Link href="/photographer/login" className="rounded-full border border-white/15 px-3 py-2 text-white/80 hover:text-white">
+                  Photographer login
+                </Link>
+                <Link href="/couple/login" className="rounded-full border border-white/15 px-3 py-2 text-white/80 hover:text-white">
+                  Couple login
+                </Link>
+                <Link href="/photographer/forgot-password" className="rounded-full border border-white/15 px-3 py-2 text-white/80 hover:text-white">
+                  Photographer recovery
+                </Link>
+                <Link href="/couple/forgot-password" className="rounded-full border border-white/15 px-3 py-2 text-white/80 hover:text-white">
+                  Couple recovery
+                </Link>
+              </div>
+            </article>
+          </div>
+        </section>
+
         <section className="grid grid-cols-1 gap-6 xl:grid-cols-3">
           <form onSubmit={handleCreatePhotographerProfile} className="border border-white/10 rounded-xl p-5 bg-zinc-900/30 space-y-3">
             <h2 className="text-xl font-serif">Create Photographer Profile</h2>
+            <p className="text-sm text-white/60">
+              Step 1 of 3. Create the photographer record once so it can be reused across wedding microsites.
+            </p>
             <input
               value={setupPhotographerName}
               onChange={(e) => setSetupPhotographerName(e.target.value)}
@@ -508,11 +721,16 @@ export default function AdminDashboardPage({
               required
             />
             <p className="text-xs text-white/55">{photographers.length} photographer profiles available</p>
-            <Button type="submit">Create Photographer</Button>
+            <Button type="submit" disabled={isCreatingPhotographerProfile}>
+              {isCreatingPhotographerProfile ? "Creating..." : "Create Photographer"}
+            </Button>
           </form>
 
           <form onSubmit={handleCreateCoupleProfile} className="border border-white/10 rounded-xl p-5 bg-zinc-900/30 space-y-3">
             <h2 className="text-xl font-serif">Create Couple Profile</h2>
+            <p className="text-sm text-white/60">
+              Step 2 of 3. Add the couple identity before linking it to a public-facing microsite.
+            </p>
             <input
               value={setupBrideName}
               onChange={(e) => setSetupBrideName(e.target.value)}
@@ -528,11 +746,16 @@ export default function AdminDashboardPage({
               required
             />
             <p className="text-xs text-white/55">{couples.length} couple profiles available</p>
-            <Button type="submit">Create Couple</Button>
+            <Button type="submit" disabled={isCreatingCoupleProfile}>
+              {isCreatingCoupleProfile ? "Creating..." : "Create Couple"}
+            </Button>
           </form>
 
           <form onSubmit={handleCreateMicrosite} className="border border-white/10 rounded-xl p-5 bg-zinc-900/30 space-y-3">
             <h2 className="text-xl font-serif">Create Microsite</h2>
+            <p className="text-sm text-white/60">
+              Step 3 of 3. Link the photographer and couple, then jump directly into the microsite dashboard to finish access setup.
+            </p>
             <input
               value={micrositeSlugValue}
               onChange={(e) => setMicrositeSlugValue(e.target.value)}
@@ -567,13 +790,64 @@ export default function AdminDashboardPage({
               ))}
             </select>
             <p className="text-xs text-white/55">After creation, you will be redirected to that microsite dashboard to invite portal users.</p>
-            <Button type="submit">Create Microsite</Button>
+            <Button type="submit" disabled={isCreatingMicrosite}>
+              {isCreatingMicrosite ? "Creating..." : "Create Microsite"}
+            </Button>
           </form>
         </section>
 
         <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <article className="border border-white/10 rounded-xl p-5 bg-zinc-900/30 space-y-3">
+            <div>
+              <p className="text-xs uppercase tracking-[0.14em] text-white/45">Portal Access Status</p>
+              <h2 className="mt-1 text-xl font-serif">Launch handoff check</h2>
+              <p className="mt-2 text-sm text-white/60">
+                This confirms whether the linked photographer and couple can actually sign in, not just whether their records are linked.
+              </p>
+            </div>
+            <div className="grid gap-3">
+              <div className="rounded-xl border border-white/10 bg-[var(--surface)] px-4 py-3 text-sm text-white/70">
+                If someone loses access after launch, send them to the role-specific forgot-password flow first. Only create a replacement account when recovery truly cannot restore the existing one.
+              </div>
+              {[
+                {
+                  label: "Photographer portal",
+                  user: photographerPortalUser,
+                  fallback: "No photographer portal account exists yet. Create one below before handoff.",
+                },
+                {
+                  label: "Couple portal",
+                  user: couplePortalUser,
+                  fallback: "No couple portal account exists yet. Create one below before handoff.",
+                },
+              ].map((item) => (
+                <div
+                  key={item.label}
+                  className={`rounded-xl border p-4 ${
+                    item.user
+                      ? "border-emerald-400/20 bg-emerald-500/8"
+                      : "border-white/10 bg-black/20"
+                  }`}
+                >
+                  <p className="text-xs uppercase tracking-[0.14em] text-white/45">{item.label}</p>
+                  <p className={`mt-2 text-base font-medium ${item.user ? "text-emerald-200" : "text-white/85"}`}>
+                    {item.user ? "Access ready" : "Needs action"}
+                  </p>
+                  <p className="mt-2 text-sm leading-6 text-white/60">
+                    {item.user
+                      ? `${item.user.full_name} can sign in with ${item.user.email}. Use forgot-password if they lose access after launch.`
+                      : item.fallback}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </article>
+
           <form onSubmit={handleCreatePhotographerAccount} className="border border-white/10 rounded-xl p-5 bg-zinc-900/30 space-y-3">
             <h2 className="text-xl font-serif">Create Photographer Portal Account</h2>
+            <p className="text-sm text-white/60">
+              Use an invite link for the safest handoff, or create a temporary password for immediate assisted setup.
+            </p>
             <p className="text-xs text-white/60">
               Linked photographer ID: {content?.microsite.photographer_id ?? "-"}
             </p>
@@ -610,13 +884,25 @@ export default function AdminDashboardPage({
               />
               <span>Send invite link instead of temporary password</span>
             </label>
-            <Button type="submit">
-              {photographerSendInviteLink ? "Create + Send Invite Link" : "Create Photographer Account"}
+            {photographerPortalUser ? (
+              <div className="rounded-lg border border-emerald-400/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-100">
+                Photographer access already exists for {photographerPortalUser.email}. Use the login or forgot-password flow instead of creating a duplicate account.
+              </div>
+            ) : null}
+            <Button type="submit" disabled={isCreatingPhotographerAccount || Boolean(photographerPortalUser)}>
+              {isCreatingPhotographerAccount
+                ? "Saving..."
+                : photographerSendInviteLink
+                  ? "Create + Send Invite Link"
+                  : "Create Photographer Account"}
             </Button>
           </form>
 
           <form onSubmit={handleCreateCoupleAccount} className="border border-white/10 rounded-xl p-5 bg-zinc-900/30 space-y-3">
             <h2 className="text-xl font-serif">Create Couple Portal Account</h2>
+            <p className="text-sm text-white/60">
+              Invite links keep the recovery path cleaner. Temporary passwords are best only for guided launch support.
+            </p>
             <p className="text-xs text-white/60">
               Linked couple ID: {content?.couple.id ?? "-"}
             </p>
@@ -653,8 +939,17 @@ export default function AdminDashboardPage({
               />
               <span>Send invite link instead of temporary password</span>
             </label>
-            <Button type="submit">
-              {coupleSendInviteLink ? "Create + Send Invite Link" : "Create Couple Account"}
+            {couplePortalUser ? (
+              <div className="rounded-lg border border-emerald-400/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-100">
+                Couple access already exists for {couplePortalUser.email}. Use the login or forgot-password flow instead of creating a duplicate account.
+              </div>
+            ) : null}
+            <Button type="submit" disabled={isCreatingCoupleAccount || Boolean(couplePortalUser)}>
+              {isCreatingCoupleAccount
+                ? "Saving..."
+                : coupleSendInviteLink
+                  ? "Create + Send Invite Link"
+                  : "Create Couple Account"}
             </Button>
           </form>
         </section>
@@ -663,7 +958,9 @@ export default function AdminDashboardPage({
           <form onSubmit={handleNotificationSettingsSave} className="border border-white/10 rounded-xl p-5 bg-zinc-900/30 space-y-4">
             <div className="space-y-1">
               <h2 className="text-xl font-serif">Notification Settings</h2>
-              <p className="text-sm text-white/60">Microsite-level email toggles controlled by admin.</p>
+              <p className="text-sm text-white/60">
+                Control which system emails stay on for this microsite. These settings affect guest confirmations and operator visibility.
+              </p>
             </div>
             {[
               {
@@ -717,14 +1014,22 @@ export default function AdminDashboardPage({
               </label>
             ))}
             <div>
-              <Button type="submit">Save Notification Settings</Button>
+              <Button type="submit" disabled={isSavingNotificationSettings}>
+                {isSavingNotificationSettings ? "Saving..." : "Save Notification Settings"}
+              </Button>
             </div>
           </form>
 
           <div className="border border-white/10 rounded-xl p-5 bg-zinc-900/30 space-y-3">
             <h2 className="text-xl font-serif">Privacy Controls</h2>
+            <p className="text-sm text-white/60">
+              Public keeps the microsite open to guests. Private requires the access gate and is safer during setup or corrections.
+            </p>
             <p className="text-sm text-white/70">
               Visibility: <span className="uppercase">{isPublic ? "Public" : "Private"}</span>
+            </p>
+            <p className="text-xs text-white/55">
+              Safe path: switch to private before major corrections, verify the guest-facing microsite, then reopen it when the handoff is ready again.
             </p>
             <div className="flex gap-3">
               <Button variant="outline" onClick={() => handleVisibilityUpdate(true)}>
@@ -738,6 +1043,9 @@ export default function AdminDashboardPage({
 
           <div className="border border-white/10 rounded-xl p-5 bg-zinc-900/30 space-y-3">
             <h2 className="text-xl font-serif">Gallery Download Controls</h2>
+            <p className="text-sm text-white/60">
+              Choose how generous guest downloads should be before media is widely shared.
+            </p>
             <select
               value={downloadPolicy}
               onChange={(event) => handleDownloadPolicyUpdate(event.target.value as "guests" | "none" | "couple_only")}
@@ -748,7 +1056,7 @@ export default function AdminDashboardPage({
               <option value="couple_only">Couple only</option>
             </select>
             <p className="text-xs text-white/60">
-              This policy is stored in backend B2 state.
+              This policy stays tied to the microsite so guest download behavior remains predictable across recovery or relaunch work.
             </p>
           </div>
         </section>
@@ -756,6 +1064,9 @@ export default function AdminDashboardPage({
         <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <form onSubmit={handleCreateGallery} className="border border-white/10 rounded-xl p-5 bg-zinc-900/30 space-y-3">
             <h2 className="text-xl font-serif">Gallery Management</h2>
+            <p className="text-sm text-white/60">
+              Create the gallery first so uploads land in a clear guest-facing destination instead of an ambiguous backlog.
+            </p>
             <input
               value={galleryTitle}
               onChange={(e) => setGalleryTitle(e.target.value)}
@@ -775,6 +1086,9 @@ export default function AdminDashboardPage({
 
           <form onSubmit={handleUploadPhoto} className="border border-white/10 rounded-xl p-5 bg-zinc-900/30 space-y-3">
             <h2 className="text-xl font-serif">Upload Photos</h2>
+            <p className="text-sm text-white/60">
+              Pick the target gallery before uploading so couples and guests see the right media in the right place.
+            </p>
             <select
               value={selectedGalleryId ?? ""}
               onChange={(e) => setSelectedGalleryId(Number(e.target.value))}
@@ -797,7 +1111,18 @@ export default function AdminDashboardPage({
               className="w-full rounded-md bg-zinc-950 border border-white/20 px-3 py-2"
               required
             />
-            <Button type="submit">Upload</Button>
+            {selectedFile ? (
+              <p className="text-xs text-white/55">
+                Ready to upload: {selectedFile.name}
+              </p>
+            ) : (
+              <p className="text-xs text-white/55">
+                Supported files: `.jpg`, `.jpeg`, `.png`, `.webp`
+              </p>
+            )}
+            <Button type="submit" disabled={isUploadingPhoto}>
+              {isUploadingPhoto ? "Uploading..." : "Upload"}
+            </Button>
           </form>
         </section>
 
@@ -805,7 +1130,7 @@ export default function AdminDashboardPage({
           <div className="border border-white/10 rounded-xl p-5 bg-zinc-900/30 space-y-3">
             <h2 className="text-xl font-serif">Approve Wishes</h2>
             {pendingWishes.length === 0 ? (
-              <p className="text-white/60 text-sm">No pending wishes.</p>
+              <p className="text-white/60 text-sm">No pending wishes. Guest messages that need moderation will appear here.</p>
             ) : (
               pendingWishes.map((wish) => (
                 <article key={wish.id} className="border border-white/10 rounded-lg p-3 space-y-2">
@@ -842,7 +1167,7 @@ export default function AdminDashboardPage({
         <section className="border border-white/10 rounded-xl p-5 bg-zinc-900/30">
           <h2 className="text-xl font-serif mb-4">RSVP Responses</h2>
           {rsvpSummaryRows.length === 0 ? (
-            <p className="text-white/60 text-sm">No RSVP responses yet.</p>
+            <p className="text-white/60 text-sm">No RSVP responses yet. Once guests reply, this table becomes the operational source of truth for follow-up.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -882,7 +1207,7 @@ export default function AdminDashboardPage({
         <section className="border border-white/10 rounded-xl p-5 bg-zinc-900/30">
           <h2 className="text-xl font-serif mb-4">Top Liked Photos</h2>
           {topLikedPhotos.length === 0 ? (
-            <p className="text-white/60 text-sm">No liked photos yet.</p>
+            <p className="text-white/60 text-sm">No liked photos yet. Guest favorites will surface here after the microsite starts getting traffic.</p>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {topLikedPhotos.map(({ image, likes }) => (
