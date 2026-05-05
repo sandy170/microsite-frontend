@@ -8,7 +8,10 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "record-demo": "node scripts/record-demo.mjs"
+    "record-demo": "node scripts/record-demo.mjs",
+    "test:smoke": "playwright test",
+    "test:smoke:headed": "playwright test --headed",
+    "test:smoke:local": "powershell -ExecutionPolicy Bypass -File ..\\scripts\\run-local-smoke.ps1"
   },
   "dependencies": {
     "@studio-freight/lenis": "^1.0.42",

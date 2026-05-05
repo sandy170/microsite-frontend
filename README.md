@@ -10,6 +10,13 @@ Set the backend API URL in `.env.local`:
 NEXT_PUBLIC_API_URL=http://127.0.0.1:8000
 ```
 
+For the most reliable local smoke validation, use the isolated smoke stack:
+
+```bash
+NEXT_PUBLIC_API_URL=http://127.0.0.1:8001
+NEXT_DIST_DIR=.next-smoke-<run>
+```
+
 The microsite slug page fetches content from:
 
 - `GET /api/microsites/{slug}/content`
@@ -46,3 +53,13 @@ Open `http://localhost:3000`.
 npm run typecheck
 npm run lint
 ```
+
+## Smoke checks
+
+Run the codified local smoke workflow from `microsite-frontend`:
+
+```bash
+npm run test:smoke:local
+```
+
+This starts an isolated backend on `127.0.0.1:8001`, builds and starts the frontend on `127.0.0.1:3001`, and runs the Phase 1 Playwright smoke suite against the seeded local stack.
