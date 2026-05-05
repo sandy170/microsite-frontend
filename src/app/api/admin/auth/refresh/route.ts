@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { ADMIN_ACCESS_COOKIE } from "@/lib/adminAuth";
-import { backendFetch, getAccessTokenFromCookie, getSecureCookieFlag } from "@/lib/adminServer";
+import { backendFetch, getAccessTokenFromCookie, getAuthCookieOptions } from "@/lib/adminServer";
 import type { ApiAuthLoginResponse } from "@/lib/api";
 
 export async function POST(): Promise<NextResponse> {
@@ -27,11 +27,7 @@ export async function POST(): Promise<NextResponse> {
   response.cookies.set({
     name: ADMIN_ACCESS_COOKIE,
     value: data.access_token,
-    httpOnly: true,
-    secure: getSecureCookieFlag(),
-    sameSite: "lax",
-    path: "/",
-    maxAge: data.expires_in,
+    ...getAuthCookieOptions(data.expires_in),
   });
   return response;
 }

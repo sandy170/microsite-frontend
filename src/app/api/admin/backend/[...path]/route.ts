@@ -1,10 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { backendFetch, getAccessTokenFromCookie } from "@/lib/adminServer";
+import {
+  buildProxyRequestHeaders,
+  buildProxyResponse,
+  enforceTrustedOrigin,
+  readProxyBody,
+} from "@/lib/serverSecurity";
 
 type Params = { params: Promise<{ path: string[] }> };
 
 async function handle(request: NextRequest, params: Promise<{ path: string[] }>, method: string) {
+  const blocked = enforceTrustedOrigin(request);
+  if (blocked) {
+    return blocked;
+  }
+
   const token = await getAccessTokenFromCookie();
   if (!token) {
     return NextResponse.json({ detail: "Unauthorized" }, { status: 401 });
@@ -15,29 +26,14 @@ async function handle(request: NextRequest, params: Promise<{ path: string[] }>,
   const search = new URL(request.url).search;
   const targetPath = `/api${backendPath}${search}`;
 
-  const contentType = request.headers.get("content-type");
-  let body: BodyInit | undefined;
-  if (method !== "GET") {
-    if (contentType?.includes("application/json")) {
-      body = JSON.stringify(await request.json());
-    } else if (contentType?.includes("multipart/form-data")) {
-      body = await request.formData();
-    } else {
-      body = await request.text();
-    }
-  }
+  const body = await readProxyBody(request, method);
 
   const backendResponse = await backendFetch(targetPath, {
     method,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      ...(contentType?.includes("application/json") ? { "Content-Type": "application/json" } : {}),
-    },
+    headers: buildProxyRequestHeaders(request, token),
     body,
   });
-
-  const text = await backendResponse.text();
-  return new NextResponse(text, { status: backendResponse.status });
+  return buildProxyResponse(backendResponse);
 }
 
 export async function GET(request: NextRequest, { params }: Params): Promise<NextResponse> {

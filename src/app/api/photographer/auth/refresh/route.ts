@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { PHOTOGRAPHER_ACCESS_COOKIE } from "@/lib/adminAuth";
-import { backendFetch, getPhotographerAccessTokenFromCookie, getSecureCookieFlag } from "@/lib/photographerServer";
+import { backendFetch, getPhotographerAccessTokenFromCookie, getAuthCookieOptions } from "@/lib/photographerServer";
 import type { ApiAuthLoginResponse } from "@/lib/api";
 
 export async function POST(): Promise<NextResponse> {
@@ -30,11 +30,7 @@ export async function POST(): Promise<NextResponse> {
   response.cookies.set({
     name: PHOTOGRAPHER_ACCESS_COOKIE,
     value: data.access_token,
-    httpOnly: true,
-    secure: getSecureCookieFlag(),
-    sameSite: "lax",
-    path: "/",
-    maxAge: data.expires_in,
+    ...getAuthCookieOptions(data.expires_in),
   });
   return response;
 }

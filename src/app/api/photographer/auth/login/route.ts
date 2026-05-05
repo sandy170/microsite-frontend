@@ -1,14 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { PHOTOGRAPHER_ACCESS_COOKIE } from "@/lib/adminAuth";
-import { backendFetch, getSecureCookieFlag } from "@/lib/photographerServer";
+import { backendFetch, getAuthCookieOptions } from "@/lib/photographerServer";
 import type { ApiAuthLoginResponse } from "@/lib/api";
+import { enforceTrustedOrigin } from "@/lib/serverSecurity";
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
+  const blocked = enforceTrustedOrigin(request);
+  if (blocked) return blocked;
+
   const payload = (await request.json()) as { email: string; password: string };
   const backendResponse = await backendFetch("/api/auth/login", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "x-frontend-origin": request.nextUrl.origin,
+    },
     body: JSON.stringify(payload),
   });
 
@@ -25,11 +32,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   response.cookies.set({
     name: PHOTOGRAPHER_ACCESS_COOKIE,
     value: data.access_token,
-    httpOnly: true,
-    secure: getSecureCookieFlag(),
-    sameSite: "lax",
-    path: "/",
-    maxAge: data.expires_in,
+    ...getAuthCookieOptions(data.expires_in),
   });
   return response;
 }

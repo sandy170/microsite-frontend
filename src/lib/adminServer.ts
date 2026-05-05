@@ -21,3 +21,14 @@ export async function getAccessTokenFromCookie(): Promise<string | null> {
 export function getSecureCookieFlag(): boolean {
   return process.env.NODE_ENV === "production";
 }
+
+export function getAuthCookieOptions(maxAge: number) {
+  return {
+    httpOnly: true,
+    secure: getSecureCookieFlag(),
+    sameSite: "strict" as const,
+    path: "/",
+    maxAge,
+    priority: "high" as const,
+  };
+}
