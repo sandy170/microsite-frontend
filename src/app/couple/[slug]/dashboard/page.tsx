@@ -2,7 +2,7 @@
 
 import { type FormEvent, type ReactNode, use, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Download, Folder } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, Download, Eye, Folder, Send } from "lucide-react";
 
 import { Button } from "@/components/ui/Button";
 import { PortalSettingsMenu } from "@/components/ui/PortalSettingsMenu";
@@ -17,6 +17,7 @@ import {
   coupleGetInteractionState,
   coupleGetMe,
   coupleGetMicrositeContent,
+  coupleListGalleryReleases,
   coupleListGalleries,
   coupleListImages,
   coupleListRsvps,
@@ -34,11 +35,18 @@ import {
   coupleUploadAsset,
   coupleUploadImage,
 } from "@/lib/coupleClient";
-import type { ApiAnnouncement, ApiEvent, ApiGallery, ApiImage, ApiMicrositeContent, ApiRsvp, ApiUser, ApiWish } from "@/lib/api";
+import type { ApiAnnouncement, ApiEvent, ApiGallery, ApiGalleryRelease, ApiImage, ApiMicrositeContent, ApiRsvp, ApiUser, ApiWish } from "@/lib/api";
 import { getLocalUploadFallbackUrl, resolveAssetUrl } from "@/lib/assetUrl";
 import { buildMicrositePublicUrl } from "@/lib/domainRouting";
 
 type CoupleTab = "home" | "gallery" | "events" | "announcements" | "notifications" | "rsvp" | "wishes";
+type HomeSectionId =
+  | "couple-dashboard-overview"
+  | "couple-content-editor"
+  | "couple-live-preview"
+  | "couple-site-visibility"
+  | "couple-download-permissions"
+  | "couple-share-link";
 type EventSummary = { attending: boolean; adults: number; kids: number };
 type GuestRsvpSummary = {
   guest_id: number;
@@ -57,6 +65,20 @@ type RsvpColumn = { id: RsvpColumnId; label: string; getValue: (row: GuestRsvpSu
 type EventType = ApiEvent["event_type"];
 type TabGroup = { label?: string; items: Array<{ id: CoupleTab; label: string }> };
 type StatusTone = "info" | "success" | "error";
+type EditorFocus = "essentials" | "media" | "advanced";
+type PreviewChangeSummary = {
+  label: string;
+  before: string;
+  after: string;
+  impact: string;
+  tone?: "info" | "risk";
+};
+type GuestViewCard = {
+  label: string;
+  value: string;
+  detail: string;
+  tone: "ready" | "watch" | "blocked";
+};
 
 const TAB_GROUPS: TabGroup[] = [
   {
@@ -98,6 +120,24 @@ const RSVP_COLUMNS: RsvpColumn[] = [
   { id: "wedding_adults", label: "Wedding Adults", getValue: (row) => String(row.wedding.adults) },
   { id: "wedding_kids", label: "Wedding Kids", getValue: (row) => String(row.wedding.kids) },
   { id: "note", label: "Note", getValue: (row) => row.note || "-" },
+];
+
+const EDITOR_FOCUS_OPTIONS: Array<{ id: EditorFocus; label: string; description: string }> = [
+  {
+    id: "essentials",
+    label: "Essentials",
+    description: "Names, date, location, story, and hero copy.",
+  },
+  {
+    id: "media",
+    label: "Media",
+    description: "Portraits, hero background, song, and framing.",
+  },
+  {
+    id: "advanced",
+    label: "Advanced",
+    description: "Domain and guest-facing section visibility.",
+  },
 ];
 
 function emptyEventSummary(): EventSummary {
@@ -163,6 +203,17 @@ function getReminderStatus(event: ApiEvent): string {
   return "No reminder scheduled";
 }
 
+function formatReleaseTime(value: string): string {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return "Release recorded";
+  return new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(parsed);
+}
+
 function buildCsv(rows: GuestRsvpSummary[], selectedColumns: RsvpColumn[]): string {
   const header = selectedColumns.map((column) => column.id).join(",");
   const body = rows.map((row) => selectedColumns.map((column) => {
@@ -170,6 +221,133 @@ function buildCsv(rows: GuestRsvpSummary[], selectedColumns: RsvpColumn[]): stri
     return column.id === "note" ? JSON.stringify(value) : value;
   }).join(","));
   return [header, ...body].join("\n");
+}
+
+function summarizeText(value: unknown, fallback = "Blank"): string {
+  const text = typeof value === "string" ? value.trim() : "";
+  if (!text) return fallback;
+  return text.length > 72 ? `${text.slice(0, 69)}...` : text;
+}
+
+function summarizeDate(value: unknown): string {
+  if (typeof value !== "string" || !value) return "Not set";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value.slice(0, 10);
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(parsed);
+}
+
+function summarizeMedia(value: unknown, label: string): string {
+  return typeof value === "string" && value.trim() ? label : "Not set";
+}
+
+function sameValue(left: unknown, right: unknown): boolean {
+  return JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
+}
+
+function formatDownloadPolicy(policy: "guests" | "none" | "couple_only"): string {
+  if (policy === "none") return "View only";
+  if (policy === "couple_only") return "Couple only";
+  return "Guest downloads on";
+}
+
+function getDownloadPolicyImpact(policy: "guests" | "none" | "couple_only"): string {
+  if (policy === "none") return "Guests can browse approved photos, but download actions are hidden.";
+  if (policy === "couple_only") return "Guest downloads are blocked; couple portal users can still download media.";
+  return "Guests with gallery access can download approved photos from the public gallery.";
+}
+
+function buildPreviewChangeSummaries(
+  draft: Record<string, unknown>,
+  saved: Record<string, unknown> | null
+): PreviewChangeSummary[] {
+  if (!saved) return [];
+  const changes: PreviewChangeSummary[] = [];
+  const add = (summary: PreviewChangeSummary) => changes.push(summary);
+
+  const savedNames = `${summarizeText(saved.groom_name, "Groom")} & ${summarizeText(saved.bride_name, "Bride")}`;
+  const draftNames = `${summarizeText(draft.groom_name, "Groom")} & ${summarizeText(draft.bride_name, "Bride")}`;
+  if (draftNames !== savedNames) {
+    add({
+      label: "Couple names",
+      before: savedNames,
+      after: draftNames,
+      impact: "Updates the hero, couple introduction, and guest-facing naming across the microsite.",
+    });
+  }
+
+  if (!sameValue(draft.wedding_date, saved.wedding_date) || !sameValue(draft.location, saved.location)) {
+    add({
+      label: "Date or location",
+      before: `${summarizeDate(saved.wedding_date)} | ${summarizeText(saved.location, "Location not set")}`,
+      after: `${summarizeDate(draft.wedding_date)} | ${summarizeText(draft.location, "Location not set")}`,
+      impact: "Changes the event context guests use before RSVP and travel planning.",
+      tone: "risk",
+    });
+  }
+
+  if (!sameValue(draft.hero_title, saved.hero_title) || !sameValue(draft.hero_subtitle, saved.hero_subtitle) || !sameValue(draft.story, saved.story)) {
+    add({
+      label: "Hero or story copy",
+      before: summarizeText(saved.hero_title || saved.story, "Existing guest copy"),
+      after: summarizeText(draft.hero_title || draft.story, "Updated guest copy"),
+      impact: "Changes the first editorial message guests read on the microsite.",
+    });
+  }
+
+  const mediaKeys = [
+    "hero_image_url",
+    "hero_video_url",
+    "background_song_url",
+    "background_song_title",
+    "bride_image_url",
+    "groom_image_url",
+    "bride_image_focus_x",
+    "bride_image_focus_y",
+    "bride_image_zoom",
+    "groom_image_focus_x",
+    "groom_image_focus_y",
+    "groom_image_zoom",
+  ];
+  if (mediaKeys.some((key) => !sameValue(draft[key], saved[key]))) {
+    add({
+      label: "Media and framing",
+      before: `${summarizeMedia(saved.hero_image_url, "Hero image set")} | ${summarizeMedia(saved.background_song_url, "Song set")}`,
+      after: `${summarizeMedia(draft.hero_image_url, "Hero image set")} | ${summarizeMedia(draft.background_song_url, "Song set")}`,
+      impact: "Changes what guests see and hear in the hero and couple introduction sections.",
+    });
+  }
+
+  const sectionLabels = [
+    ["show_family_section", "Family"],
+    ["show_featured_moments_section", "Featured moments"],
+    ["show_gallery_section", "Gallery"],
+    ["show_live_photos_section", "Live photos"],
+    ["show_guest_upload_section", "Guest upload"],
+  ] as const;
+  const changedSections = sectionLabels
+    .filter(([key]) => !sameValue(draft[key], saved[key]))
+    .map(([key, label]) => `${label}: ${draft[key] ? "visible" : "hidden"}`);
+  if (changedSections.length) {
+    add({
+      label: "Visible sections",
+      before: sectionLabels.map(([key, label]) => `${label}: ${saved[key] ? "visible" : "hidden"}`).join(", "),
+      after: changedSections.join(", "),
+      impact: "Controls which public sections guests can reach from the microsite.",
+      tone: "risk",
+    });
+  }
+
+  if (!sameValue(draft.custom_domain, saved.custom_domain)) {
+    add({
+      label: "Public URL",
+      before: summarizeText(saved.custom_domain, "Default Fotryx URL"),
+      after: summarizeText(draft.custom_domain, "Default Fotryx URL"),
+      impact: "Changes the preferred guest-facing address after DNS is configured.",
+      tone: "risk",
+    });
+  }
+
+  return changes;
 }
 
 export default function CoupleDashboardPage({
@@ -180,6 +358,7 @@ export default function CoupleDashboardPage({
   const { slug } = use(params);
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<CoupleTab>("home");
+  const [activeEditorFocus, setActiveEditorFocus] = useState<EditorFocus>("essentials");
   const [user, setUser] = useState<ApiUser | null>(null);
   const [content, setContent] = useState<ApiMicrositeContent | null>(null);
   const [announcements, setAnnouncements] = useState<ApiAnnouncement[]>([]);
@@ -190,6 +369,7 @@ export default function CoupleDashboardPage({
   const [selectedGalleryId, setSelectedGalleryId] = useState<number | null>(null);
   const [selectedGalleryImages, setSelectedGalleryImages] = useState<ApiImage[]>([]);
   const [galleryImagesById, setGalleryImagesById] = useState<Record<number, ApiImage[]>>({});
+  const [galleryReleases, setGalleryReleases] = useState<ApiGalleryRelease[]>([]);
   const [galleryTitle, setGalleryTitle] = useState("");
   const [eventTitle, setEventTitle] = useState("");
   const [eventType, setEventType] = useState<EventType>("wedding");
@@ -255,6 +435,7 @@ export default function CoupleDashboardPage({
   const [homeSaveMessage, setHomeSaveMessage] = useState("No unsaved changes.");
   const [previewVersion, setPreviewVersion] = useState(0);
   const [hasPreviewChanges, setHasPreviewChanges] = useState(false);
+  const [previewChangeSummaries, setPreviewChangeSummaries] = useState<PreviewChangeSummary[]>([]);
   const [isSavingNotificationSettings, setIsSavingNotificationSettings] = useState(false);
   const [isSavingNotificationTemplates, setIsSavingNotificationTemplates] = useState(false);
   const [isPostingAnnouncement, setIsPostingAnnouncement] = useState(false);
@@ -268,11 +449,61 @@ export default function CoupleDashboardPage({
   const approvedImages = useMemo(() => selectedGalleryImages.filter((image) => image.is_approved), [selectedGalleryImages]);
   const favoriteImages = useMemo(() => approvedImages.filter((image) => image.is_favorite), [approvedImages]);
   const familyImages = useMemo(() => approvedImages.filter((image) => image.is_family), [approvedImages]);
+  const latestGalleryRelease = galleryReleases[0] ?? null;
   const rsvpMetrics = useMemo(() => ({
     total: rsvps.length,
     attending: rsvps.filter((row) => row.attending).length,
     declined: rsvps.filter((row) => !row.attending).length,
   }), [rsvps]);
+  const coupleReadiness = useMemo(
+    () => [
+      {
+        label: "Microsite visibility",
+        done: isPublic,
+        detail: isPublic ? "Guests can open the live microsite." : "The microsite is private while edits are in progress.",
+        tab: "home" as CoupleTab,
+      },
+      {
+        label: "Preview confidence",
+        done: !hasPreviewChanges && homeSaveState !== "saving" && homeSaveState !== "error",
+        detail: hasPreviewChanges
+          ? "Save or refresh preview so guest-facing content is clear."
+          : homeSaveState === "error"
+            ? "Resolve the current save issue before publishing changes."
+            : "Saved content and preview state are aligned.",
+        tab: "home" as CoupleTab,
+      },
+      {
+        label: "Gallery handoff",
+        done: Boolean(latestGalleryRelease),
+        detail: latestGalleryRelease
+          ? `Photographer release recorded ${formatReleaseTime(latestGalleryRelease.released_at)}.`
+          : "Waiting for photographer release on the selected gallery.",
+        tab: "gallery" as CoupleTab,
+      },
+      {
+        label: "Event reminders",
+        done: events.length > 0 && events.some((event) => event.reminder_status === "sent" || event.reminder_status === "scheduled"),
+        detail: events.length === 0
+          ? "Add events before reminder planning."
+          : events.some((event) => event.reminder_status === "sent" || event.reminder_status === "scheduled")
+            ? "At least one event reminder has a delivery state."
+            : "Schedule or send a reminder when the guest list is ready.",
+        tab: "events" as CoupleTab,
+      },
+      {
+        label: "Guest responses",
+        done: rsvpMetrics.total > 0,
+        detail: rsvpMetrics.total > 0
+          ? `${rsvpMetrics.total} RSVP response${rsvpMetrics.total === 1 ? "" : "s"} received.`
+          : "RSVP responses will appear after guests submit.",
+        tab: "rsvp" as CoupleTab,
+      },
+    ],
+    [events, hasPreviewChanges, homeSaveState, isPublic, latestGalleryRelease, rsvpMetrics.total]
+  );
+  const completedCoupleReadiness = coupleReadiness.filter((item) => item.done).length;
+  const nextCouplePriority = coupleReadiness.find((item) => !item.done) ?? null;
   const uploadedPhotoCount = useMemo(
     () => Object.values(galleryImagesById).reduce((count, images) => count + images.length, 0),
     [galleryImagesById]
@@ -369,6 +600,133 @@ export default function CoupleDashboardPage({
     () => JSON.stringify(homeDraftPayload) !== JSON.stringify(savedHomePayload),
     [homeDraftPayload, savedHomePayload]
   );
+  const pendingHomeChangeSummaries = useMemo(
+    () => buildPreviewChangeSummaries(homeDraftPayload as Record<string, unknown>, savedHomePayload as Record<string, unknown> | null),
+    [homeDraftPayload, savedHomePayload]
+  );
+  const displayedPreviewSummaries = hasUnsavedHomeChanges ? pendingHomeChangeSummaries : previewChangeSummaries;
+  const savedNotificationSettings = useMemo(() => ({
+    rsvp_email_notifications_enabled: content?.microsite.rsvp_email_notifications_enabled ?? true,
+    guest_rsvp_confirmation_enabled: content?.microsite.guest_rsvp_confirmation_enabled ?? false,
+    event_reminder_enabled: content?.microsite.event_reminder_enabled ?? false,
+  }), [content]);
+  const notificationSettingsDraft = useMemo(() => ({
+    rsvp_email_notifications_enabled: rsvpEmailEnabled,
+    guest_rsvp_confirmation_enabled: guestRsvpConfirmationEnabled,
+    event_reminder_enabled: eventReminderEnabled,
+  }), [eventReminderEnabled, guestRsvpConfirmationEnabled, rsvpEmailEnabled]);
+  const hasUnsavedNotificationSettings = useMemo(
+    () => JSON.stringify(notificationSettingsDraft) !== JSON.stringify(savedNotificationSettings),
+    [notificationSettingsDraft, savedNotificationSettings]
+  );
+  const savedNotificationTemplates = useMemo(() => ({
+    rsvp_confirmation_subject: content?.microsite.rsvp_confirmation_subject || "RSVP Confirmed",
+    rsvp_confirmation_body:
+      content?.microsite.rsvp_confirmation_body ||
+      "Thank you for your RSVP.\n\nWe're so happy you'll be joining us and look forward to celebrating with you.",
+    event_reminder_subject: content?.microsite.event_reminder_subject || "Reminder: {event_title}",
+    event_reminder_body:
+      content?.microsite.event_reminder_body ||
+      "This is a friendly reminder for {event_title}.\n\nWe can't wait to celebrate this special moment with you and look forward to seeing you there.",
+  }), [content]);
+  const notificationTemplatesDraft = useMemo(() => ({
+    rsvp_confirmation_subject: rsvpConfirmationSubject,
+    rsvp_confirmation_body: rsvpConfirmationBody,
+    event_reminder_subject: eventReminderSubject,
+    event_reminder_body: eventReminderBody,
+  }), [eventReminderBody, eventReminderSubject, rsvpConfirmationBody, rsvpConfirmationSubject]);
+  const hasUnsavedNotificationTemplates = useMemo(
+    () => JSON.stringify(notificationTemplatesDraft) !== JSON.stringify(savedNotificationTemplates),
+    [notificationTemplatesDraft, savedNotificationTemplates]
+  );
+  const guestViewCards = useMemo<GuestViewCard[]>(() => {
+    const liveGalleryVisible = content?.microsite.show_gallery_section ?? showGallerySection;
+    const liveUploadVisible = content?.microsite.show_guest_upload_section ?? showGuestUploadSection;
+    const galleryDetail = !liveGalleryVisible
+      ? "The gallery section is hidden from guests until the section is saved as visible."
+      : latestGalleryRelease
+        ? `${latestGalleryRelease.approved_images} approved photo${latestGalleryRelease.approved_images === 1 ? "" : "s"} are in the latest photographer handoff.`
+        : galleries.length > 0
+          ? "Gallery folders exist, but the selected gallery has no recorded photographer handoff yet."
+          : "No gallery folder is ready for guests yet.";
+    return [
+      {
+        label: "Live access",
+        value: isPublic ? "Public link" : "Private gate",
+        detail: isPublic ? "Guests with the link can open the live microsite now." : "Guests must pass the private access gate before viewing.",
+        tone: isPublic ? "ready" : "watch",
+      },
+      {
+        label: "Editor and preview",
+        value: hasUnsavedHomeChanges ? "Draft not live" : hasPreviewChanges ? "Preview refresh needed" : "Saved and aligned",
+        detail: hasUnsavedHomeChanges
+          ? `${pendingHomeChangeSummaries.length || 1} draft update${pendingHomeChangeSummaries.length === 1 ? "" : "s"} will not affect guests until saved.`
+          : hasPreviewChanges
+            ? "Saved content is ready; refresh the preview before sharing or publishing confidence."
+            : "Saved content and the embedded preview are in sync.",
+        tone: hasUnsavedHomeChanges || hasPreviewChanges ? "watch" : "ready",
+      },
+      {
+        label: "Gallery and uploads",
+        value: liveGalleryVisible ? (latestGalleryRelease ? "Released album" : "Handoff pending") : "Gallery hidden",
+        detail: `${galleryDetail} Guest uploads are ${liveUploadVisible ? "visible" : "hidden"}.`,
+        tone: liveGalleryVisible && latestGalleryRelease ? "ready" : "watch",
+      },
+      {
+        label: "Downloads",
+        value: formatDownloadPolicy(downloadPolicy),
+        detail: getDownloadPolicyImpact(downloadPolicy),
+        tone: downloadPolicy === "guests" ? "ready" : "watch",
+      },
+    ];
+  }, [
+    content,
+    downloadPolicy,
+    galleries.length,
+    hasPreviewChanges,
+    hasUnsavedHomeChanges,
+    isPublic,
+    latestGalleryRelease,
+    pendingHomeChangeSummaries.length,
+    showGallerySection,
+    showGuestUploadSection,
+  ]);
+  const homeWorkflowLanes = useMemo(
+    () => [
+      {
+        label: "Guest-facing content",
+        status: hasUnsavedHomeChanges
+          ? "Draft changes pending"
+          : hasPreviewChanges
+            ? "Preview needs refresh"
+            : "Content aligned",
+        detail: "Names, portraits, hero, story, music, and visible sections.",
+        actions: [
+          { label: "Edit Content", section: "couple-content-editor" as HomeSectionId },
+          { label: "Preview", section: "couple-live-preview" as HomeSectionId },
+        ],
+      },
+      {
+        label: "Publish and sharing",
+        status: isPublic ? "Live for guests" : "Private",
+        detail: "Visibility, download permissions, and the live microsite link.",
+        actions: [
+          { label: "Visibility", section: "couple-site-visibility" as HomeSectionId },
+          { label: "Share Link", section: "couple-share-link" as HomeSectionId },
+        ],
+      },
+      {
+        label: "Guests and handoff",
+        status: `${rsvpMetrics.total} RSVP${rsvpMetrics.total === 1 ? "" : "s"} | ${latestGalleryRelease ? "Gallery released" : "Awaiting release"}`,
+        detail: "Photographer handoff, uploaded media, RSVP activity, and guest wishes.",
+        actions: [
+          { label: "Gallery", tab: "gallery" as CoupleTab },
+          { label: "RSVPs", tab: "rsvp" as CoupleTab },
+        ],
+      },
+    ],
+    [hasPreviewChanges, hasUnsavedHomeChanges, isPublic, latestGalleryRelease, rsvpMetrics.total]
+  );
   const attendingCountByEvent = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const row of rsvps) {
@@ -380,6 +738,8 @@ export default function CoupleDashboardPage({
     }
     return counts;
   }, [rsvps]);
+  const datedEventsCount = useMemo(() => events.filter((event) => Boolean(event.starts_at)).length, [events]);
+  const reminderTemplateReady = eventReminderSubject.trim().length > 0 && eventReminderBody.trim().length > 0;
 
   function showStatus(message: string, tone: StatusTone = "info") {
     setStatus(message);
@@ -445,6 +805,7 @@ export default function CoupleDashboardPage({
         setShowGuestUploadSection(micrositeContent.microsite.show_guest_upload_section ?? true);
         setHomeSaveState("idle");
         setHomeSaveMessage("No unsaved changes.");
+        setPreviewChangeSummaries([]);
         setRsvpEmailEnabled(micrositeContent.microsite.rsvp_email_notifications_enabled ?? true);
         setGuestRsvpConfirmationEnabled(micrositeContent.microsite.guest_rsvp_confirmation_enabled ?? false);
         setRsvpConfirmationSubject(micrositeContent.microsite.rsvp_confirmation_subject || "RSVP Confirmed");
@@ -512,6 +873,16 @@ export default function CoupleDashboardPage({
   }, [galleryImagesById, selectedGalleryId]);
 
   useEffect(() => {
+    if (!selectedGalleryId) {
+      setGalleryReleases([]);
+      return;
+    }
+    void coupleListGalleryReleases(selectedGalleryId)
+      .then(setGalleryReleases)
+      .catch(() => setGalleryReleases([]));
+  }, [selectedGalleryId]);
+
+  useEffect(() => {
     if (homeSaveState === "saving") {
       setHomeSaveMessage("Saving...");
       return;
@@ -528,6 +899,16 @@ export default function CoupleDashboardPage({
     setHomeSaveMessage("All changes saved.");
   }, [hasUnsavedHomeChanges, homeSaveState]);
 
+  useEffect(() => {
+    if (!hasUnsavedHomeChanges) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [hasUnsavedHomeChanges]);
+
   function toggleColumn(columnId: RsvpColumnId) {
     setSelectedColumnIds((current) => current.includes(columnId)
       ? (current.length === 1 ? current : current.filter((id) => id !== columnId))
@@ -536,12 +917,14 @@ export default function CoupleDashboardPage({
 
   async function saveHomeSettings() {
     try {
+      const savedChangeSummaries = pendingHomeChangeSummaries;
       setHomeSaveState("saving");
       setHomeSaveMessage("Saving...");
       const updated = await coupleUpdateMicrositeContent(slug, homeDraftPayload);
       setContent(updated);
       setHomeSaveState("saved");
       setHomeSaveMessage("All changes saved.");
+      setPreviewChangeSummaries(savedChangeSummaries);
       setHasPreviewChanges(true);
     } catch (err) {
       setHomeSaveState("error");
@@ -609,6 +992,16 @@ export default function CoupleDashboardPage({
     } catch {
       showStatus("Failed to copy microsite link.", "error");
     }
+  }
+
+  function jumpToHomeSection(sectionId: HomeSectionId) {
+    setActiveTab("home");
+    if (sectionId === "couple-content-editor") {
+      setActiveEditorFocus("essentials");
+    }
+    requestAnimationFrame(() => {
+      document.getElementById(sectionId)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
   }
 
   function refreshMicrositePreview() {
@@ -810,7 +1203,11 @@ export default function CoupleDashboardPage({
 
   async function handleSendReminder(eventId: number) {
     if (!eventReminderEnabled) {
-      setStatus("Enable reminder notifications in the Notifications tab before sending reminders.");
+      showStatus("Enable reminder notifications in the Notifications tab before sending reminders.", "error");
+      return;
+    }
+    if (hasUnsavedNotificationSettings || hasUnsavedNotificationTemplates) {
+      showStatus("Save notification settings and templates before sending reminders so guests receive the intended email.", "error");
       return;
     }
     try {
@@ -826,6 +1223,14 @@ export default function CoupleDashboardPage({
   }
 
   async function handleScheduleReminder(eventId: number, startsAt: string | null) {
+    if (!eventReminderEnabled) {
+      showStatus("Enable reminder notifications in the Notifications tab before scheduling reminders.", "error");
+      return;
+    }
+    if (hasUnsavedNotificationSettings || hasUnsavedNotificationTemplates) {
+      showStatus("Save notification settings and templates before scheduling reminders so guests receive the intended email.", "error");
+      return;
+    }
     try {
       const scheduledFor = startsAt
         ? new Date(new Date(startsAt).getTime() - 24 * 60 * 60 * 1000).toISOString()
@@ -1137,9 +1542,122 @@ export default function CoupleDashboardPage({
             {status}
           </div>
         ) : null}
+        <section className="border border-[var(--border)] rounded-xl bg-[var(--card)] p-5 space-y-4">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+            <div>
+              <p className="text-xs uppercase tracking-[0.18em] text-white/45">Guest View Now</p>
+              <h2 className="mt-1 text-xl font-serif">What Guests See Now</h2>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-white/60">
+                This is the live contract for access, saved content, gallery reachability, uploads, and downloads before anyone shares the link again.
+              </p>
+            </div>
+            <a href={micrositeUrl} target="_blank" rel="noreferrer">
+              <Button type="button" variant="outline" className="inline-flex items-center gap-2">
+                <Eye size={15} /> Open Live Site
+              </Button>
+            </a>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            {guestViewCards.map((card) => (
+              <article
+                key={card.label}
+                className={`rounded-xl border p-4 ${
+                  card.tone === "ready"
+                    ? "border-emerald-300/20 bg-emerald-500/8"
+                    : card.tone === "blocked"
+                      ? "border-rose-300/25 bg-rose-500/10"
+                      : "border-amber-300/25 bg-amber-500/10"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <p className="text-xs uppercase tracking-[0.13em] text-white/45">{card.label}</p>
+                  {card.tone === "ready" ? <CheckCircle2 size={16} className="text-emerald-200" /> : <AlertTriangle size={16} className="text-amber-200" />}
+                </div>
+                <p className="mt-3 text-base font-medium text-white/92">{card.value}</p>
+                <p className="mt-2 text-sm leading-5 text-white/58">{card.detail}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+        <section className="border border-[var(--border)] rounded-xl bg-[var(--card)] p-5 space-y-4">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+            <div>
+              <p className="text-xs uppercase tracking-[0.18em] text-white/45">Launch Readiness</p>
+              <h2 className="mt-1 text-xl font-serif">What Needs Attention Now</h2>
+              <p className="mt-2 text-sm text-white/60">
+                {nextCouplePriority
+                  ? nextCouplePriority.detail
+                  : "Core couple workflow signals look ready from this dashboard."}
+              </p>
+            </div>
+            <div className="rounded-xl border border-[rgba(212,175,55,0.25)] bg-[rgba(212,175,55,0.08)] px-4 py-3 text-sm text-white/85">
+              {completedCoupleReadiness} of {coupleReadiness.length} ready
+            </div>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+            {coupleReadiness.map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                onClick={() => setActiveTab(item.tab)}
+                className={`rounded-xl border p-3 text-left transition-colors ${
+                  item.done
+                    ? "border-emerald-300/20 bg-emerald-500/8"
+                    : "border-white/10 bg-[var(--surface)] hover:border-[rgba(212,175,55,0.35)]"
+                }`}
+              >
+                <p className="text-xs uppercase tracking-[0.13em] text-white/45">{item.label}</p>
+                <p className={`mt-2 text-sm font-medium ${item.done ? "text-emerald-100" : "text-white/85"}`}>
+                  {item.done ? "Ready" : "Needs review"}
+                </p>
+                <p className="mt-2 text-xs leading-5 text-white/55">{item.detail}</p>
+              </button>
+            ))}
+          </div>
+        </section>
         {activeTab === "home" ? (
           <div className="space-y-6">
-            <section className="space-y-3">
+            <section className="border border-[var(--border)] rounded-xl bg-[var(--card)] p-5 space-y-4">
+              <div className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
+                <div>
+                  <p className="text-xs uppercase tracking-[0.18em] text-white/45">Control Center</p>
+                  <h2 className="mt-1 text-xl font-serif">Run The Microsite From Here</h2>
+                </div>
+                <p className="max-w-xl text-sm leading-6 text-white/58">
+                  Start with the lane that matches today&apos;s job, then jump directly to the controls below.
+                </p>
+              </div>
+              <div className="grid gap-3 lg:grid-cols-3">
+                {homeWorkflowLanes.map((lane) => (
+                  <article key={lane.label} className="rounded-xl border border-white/10 bg-[var(--surface)] p-4">
+                    <p className="text-xs uppercase tracking-[0.14em] text-white/45">{lane.label}</p>
+                    <p className="mt-2 text-lg font-medium text-white/90">{lane.status}</p>
+                    <p className="mt-2 min-h-10 text-sm leading-5 text-white/58">{lane.detail}</p>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      {lane.actions.map((action) => (
+                        <button
+                          key={action.label}
+                          type="button"
+                          onClick={() => {
+                            if ("section" in action) {
+                              jumpToHomeSection(action.section);
+                            } else {
+                              setActiveTab(action.tab);
+                            }
+                          }}
+                          className="inline-flex items-center gap-2 rounded-full border border-[rgba(212,175,55,0.32)] px-3 py-2 text-xs uppercase tracking-[0.12em] text-[var(--gold)] transition hover:bg-[rgba(212,175,55,0.08)]"
+                        >
+                          {action.label}
+                          <ArrowRight size={13} />
+                        </button>
+                      ))}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
+
+            <section id="couple-dashboard-overview" className="scroll-mt-8 space-y-3">
               <div>
                 <p className="text-xs uppercase tracking-[0.18em] text-white/45">Dashboard Stats</p>
                 <h2 className="mt-1 text-xl font-serif">Microsite Overview</h2>
@@ -1165,11 +1683,14 @@ export default function CoupleDashboardPage({
             </section>
 
             <section className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.6fr),minmax(320px,0.9fr)]">
-              <form onSubmit={handleStorySave} className="border border-[var(--border)] rounded-xl p-5 bg-[var(--card)] space-y-6">
+              <form id="couple-content-editor" onSubmit={handleStorySave} className="scroll-mt-8 border border-[var(--border)] rounded-xl p-5 bg-[var(--card)] space-y-6">
                 <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                   <div>
                     <p className="text-xs uppercase tracking-[0.18em] text-white/45">Site Settings</p>
                     <h2 className="mt-1 text-xl font-serif">Microsite Editor</h2>
+                    <p className="mt-2 max-w-xl text-sm leading-6 text-white/58">
+                      Pick one editing focus at a time. Everything still saves together, but the form only shows the controls needed for the current job.
+                    </p>
                   </div>
                   <div className="text-right">
                     <p className="text-xs uppercase tracking-[0.16em] text-white/45">
@@ -1179,7 +1700,69 @@ export default function CoupleDashboardPage({
                   </div>
                 </div>
 
-                <section className="space-y-3">
+                <div className="grid gap-3 md:grid-cols-3">
+                  {EDITOR_FOCUS_OPTIONS.map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      onClick={() => setActiveEditorFocus(option.id)}
+                      className={`rounded-xl border p-4 text-left transition ${
+                        activeEditorFocus === option.id
+                          ? "border-[rgba(212,175,55,0.55)] bg-[rgba(212,175,55,0.14)]"
+                          : "border-white/10 bg-[var(--surface)] hover:border-[rgba(212,175,55,0.35)]"
+                      }`}
+                    >
+                      <p className="text-sm font-medium text-white/90">{option.label}</p>
+                      <p className="mt-2 min-h-10 text-xs leading-5 text-white/55">{option.description}</p>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="rounded-xl border border-white/10 bg-[var(--surface)] px-4 py-3 text-sm leading-6 text-white/68">
+                  {activeEditorFocus === "essentials"
+                    ? "You are editing the primary content guests read first: names, wedding details, story, and hero text."
+                    : activeEditorFocus === "media"
+                      ? "You are editing visual and audio assets. Save changes before refreshing the preview."
+                      : "You are editing settings that affect routing and which public sections guests can see."}
+                </div>
+
+                {hasUnsavedHomeChanges ? (
+                  <div className="rounded-xl border border-amber-300/25 bg-amber-500/10 p-4 space-y-3">
+                    <div className="flex items-start gap-3">
+                      <AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber-200" />
+                      <div>
+                        <p className="text-sm font-medium text-white/92">Unsaved Change Summary</p>
+                        <p className="mt-1 text-sm leading-6 text-white/65">
+                          Guests still see the saved version. After you save, refresh the preview before sharing the live link.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="grid gap-2 md:grid-cols-2">
+                      {(pendingHomeChangeSummaries.length ? pendingHomeChangeSummaries : [{
+                        label: "Microsite content",
+                        before: "Saved version",
+                        after: "Current draft",
+                        impact: "Review the draft and save only when it is ready for guests.",
+                        tone: "risk" as const,
+                      }]).slice(0, 4).map((change) => (
+                        <div
+                          key={`${change.label}-${change.after}`}
+                          className={`rounded-lg border px-3 py-2 ${
+                            change.tone === "risk"
+                              ? "border-amber-300/20 bg-black/20"
+                              : "border-white/10 bg-black/15"
+                          }`}
+                        >
+                          <p className="text-xs uppercase tracking-[0.12em] text-white/45">{change.label}</p>
+                          <p className="mt-1 text-sm text-white/78">{change.after}</p>
+                          <p className="mt-1 text-xs leading-5 text-white/52">{change.impact}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                <section className={`space-y-3 ${activeEditorFocus === "essentials" ? "" : "hidden"}`}>
                   <div>
                     <h3 className="text-lg font-serif text-white/90">Couple Information</h3>
                     <p className="text-sm text-white/55">Update names shown across the microsite.</p>
@@ -1196,7 +1779,7 @@ export default function CoupleDashboardPage({
                   </div>
                 </section>
 
-                <section className="space-y-3">
+                <section className={`space-y-3 ${activeEditorFocus === "advanced" ? "" : "hidden"}`}>
                   <div>
                     <h3 className="text-lg font-serif text-white/90">Custom Domain</h3>
                     <p className="text-sm text-white/55">Optional. Point your wedding domain to Fotryx and we will serve this microsite from that host.</p>
@@ -1212,7 +1795,7 @@ export default function CoupleDashboardPage({
                   </label>
                 </section>
 
-                <section className="space-y-3">
+                <section className={`space-y-3 ${activeEditorFocus === "media" ? "" : "hidden"}`}>
                   <div>
                     <h3 className="text-lg font-serif text-white/90">Photos</h3>
                     <p className="text-sm text-white/55">Upload portraits and fine-tune the crop for the introduction section.</p>
@@ -1235,7 +1818,7 @@ export default function CoupleDashboardPage({
                   </div>
                 </section>
 
-                <section className="space-y-3">
+                <section className={`space-y-3 ${activeEditorFocus === "media" ? "" : "hidden"}`}>
                   <div>
                     <h3 className="text-lg font-serif text-white/90">Hero Background</h3>
                     <p className="text-sm text-white/55">Power the cinematic hero section with a background image or video.</p>
@@ -1260,7 +1843,7 @@ export default function CoupleDashboardPage({
                   </div>
                 </section>
 
-                <section className="space-y-3">
+                <section className={`space-y-3 ${activeEditorFocus === "media" ? "" : "hidden"}`}>
                   <div>
                     <h3 className="text-lg font-serif text-white/90">Background Song</h3>
                     <p className="text-sm text-white/55">Optional. If a song is added, guests can play it from the microsite.</p>
@@ -1308,7 +1891,7 @@ export default function CoupleDashboardPage({
                   </div>
                 </section>
 
-                <section className="space-y-3">
+                <section className={`space-y-3 ${activeEditorFocus === "media" ? "" : "hidden"}`}>
                   <div>
                     <h3 className="text-lg font-serif text-white/90">Position Controls</h3>
                     <p className="text-sm text-white/55">Adjust each portrait to frame faces correctly on desktop and mobile.</p>
@@ -1407,12 +1990,18 @@ export default function CoupleDashboardPage({
                   </div>
                 </section>
 
-                <section className="space-y-3">
+                <section className={`space-y-3 ${activeEditorFocus === "essentials" || activeEditorFocus === "advanced" ? "" : "hidden"}`}>
                   <div>
-                    <h3 className="text-lg font-serif text-white/90">Story</h3>
-                    <p className="text-sm text-white/55">Paragraphs and line breaks are preserved on the microsite.</p>
+                    <h3 className="text-lg font-serif text-white/90">
+                      {activeEditorFocus === "advanced" ? "Section Visibility" : "Story"}
+                    </h3>
+                    <p className="text-sm text-white/55">
+                      {activeEditorFocus === "advanced"
+                        ? "Choose which media sections are visible on the guest microsite."
+                        : "Paragraphs and line breaks are preserved on the microsite."}
+                    </p>
                   </div>
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div className={`grid grid-cols-1 gap-4 md:grid-cols-2 ${activeEditorFocus === "essentials" ? "" : "hidden"}`}>
                     <label className="block text-sm text-white/80 space-y-1">
                       <span>Wedding Date</span>
                       <input type="date" value={weddingDateValue} onChange={(event) => setWeddingDateValue(event.target.value)} className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2" />
@@ -1422,11 +2011,11 @@ export default function CoupleDashboardPage({
                       <input value={locationText} onChange={(event) => setLocationText(event.target.value)} className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2" />
                     </label>
                   </div>
-                  <label className="block text-sm text-white/80 space-y-1">
+                  <label className={`block text-sm text-white/80 space-y-1 ${activeEditorFocus === "essentials" ? "" : "hidden"}`}>
                     <span>Our Story</span>
                     <textarea value={storyText} onChange={(event) => setStoryText(event.target.value)} className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2 min-h-32" />
                   </label>
-                  <div className="grid grid-cols-1 gap-4">
+                  <div className={`grid grid-cols-1 gap-4 ${activeEditorFocus === "essentials" ? "" : "hidden"}`}>
                     <label className="block text-sm text-white/80 space-y-1">
                       <span>Hero Heading</span>
                       <input value={quoteTagline} onChange={(event) => setQuoteTagline(event.target.value)} className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2" />
@@ -1436,7 +2025,7 @@ export default function CoupleDashboardPage({
                       <textarea value={quoteText} onChange={(event) => setQuoteText(event.target.value)} className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2 min-h-24" />
                     </label>
                   </div>
-                  <div className="space-y-3">
+                  <div className={`space-y-3 ${activeEditorFocus === "advanced" ? "" : "hidden"}`}>
                     <div>
                       <h3 className="text-lg font-serif text-white/90">Section Visibility</h3>
                       <p className="text-sm text-white/55">Choose which media sections are visible on the guest microsite.</p>
@@ -1467,8 +2056,14 @@ export default function CoupleDashboardPage({
                   </div>
                 </section>
                 <div className="flex flex-wrap items-center justify-end gap-3 border-t border-white/10 pt-4">
-                  <p className="text-sm text-white/55">
-                    {hasUnsavedHomeChanges ? "Changes are saved only when you click Save Changes." : "Saved changes are ready for preview refresh."}
+                  <p className="max-w-xl text-sm leading-6 text-white/55">
+                    {hasUnsavedHomeChanges
+                      ? isPublic
+                        ? "Saving updates the live guest-facing microsite. Review the change summary, then refresh preview after save."
+                        : "Saving updates the private guest microsite behind the access gate. Refresh preview after save."
+                      : hasPreviewChanges
+                        ? "Saved changes are ready for preview refresh."
+                        : "Saved changes are reflected in the current preview."}
                   </p>
                   <Button type="submit" disabled={!hasUnsavedHomeChanges || homeSaveState === "saving"}>
                     {homeSaveState === "saving" ? "Saving..." : "Save Changes"}
@@ -1477,7 +2072,7 @@ export default function CoupleDashboardPage({
               </form>
 
               <div className="space-y-6">
-                <section className="border border-[var(--border)] rounded-xl p-5 bg-[var(--card)] space-y-4">
+                <section id="couple-live-preview" className="scroll-mt-8 border border-[var(--border)] rounded-xl p-5 bg-[var(--card)] space-y-4">
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <p className="text-xs uppercase tracking-[0.18em] text-white/45">Live Preview</p>
@@ -1492,6 +2087,48 @@ export default function CoupleDashboardPage({
                       <Button type="button" variant="outline">Open Full Preview</Button>
                     </a>
                   </div>
+                  <div className="rounded-xl border border-white/10 bg-[var(--surface)] p-4 space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-xs uppercase tracking-[0.14em] text-white/45">Preview Change Summary</p>
+                        <p className="mt-1 text-sm leading-6 text-white/65">
+                          {hasUnsavedHomeChanges
+                            ? "These draft changes are not in the preview or live site until saved."
+                            : hasPreviewChanges
+                              ? "These saved changes are ready to load into the embedded preview."
+                              : "The preview is aligned with the latest saved guest-facing content."}
+                        </p>
+                      </div>
+                      <span className={`rounded-full border px-3 py-1.5 text-xs uppercase tracking-[0.12em] ${
+                        hasUnsavedHomeChanges
+                          ? "border-amber-300/35 text-amber-100"
+                          : hasPreviewChanges
+                            ? "border-[rgba(212,175,55,0.45)] text-[var(--gold)]"
+                            : "border-emerald-300/35 text-emerald-100"
+                      }`}>
+                        {hasUnsavedHomeChanges ? "Draft only" : hasPreviewChanges ? "Refresh needed" : "Aligned"}
+                      </span>
+                    </div>
+                    {displayedPreviewSummaries.length ? (
+                      <div className="space-y-2">
+                        {displayedPreviewSummaries.slice(0, 5).map((change) => (
+                          <div key={`${change.label}-${change.after}`} className="rounded-lg border border-white/10 bg-black/15 px-3 py-2">
+                            <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                              <p className="text-sm font-medium text-white/88">{change.label}</p>
+                              {change.tone === "risk" ? <p className="text-xs uppercase tracking-[0.12em] text-amber-200">Review impact</p> : null}
+                            </div>
+                            <p className="mt-1 text-xs leading-5 text-white/50">Before: {change.before}</p>
+                            <p className="text-xs leading-5 text-white/70">After: {change.after}</p>
+                            <p className="mt-1 text-xs leading-5 text-white/52">{change.impact}</p>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="rounded-lg border border-white/10 bg-black/15 px-3 py-2 text-sm text-white/58">
+                        No content changes are waiting on preview review.
+                      </p>
+                    )}
+                  </div>
                   <div className="overflow-hidden rounded-xl border border-white/10 bg-black/25">
                     <iframe
                       key={previewVersion}
@@ -1503,10 +2140,18 @@ export default function CoupleDashboardPage({
                   <p className="text-sm text-white/55">Edit locally, click Save Changes, then refresh preview to load the latest saved version.</p>
                 </section>
 
-                <section className="border border-[var(--border)] rounded-xl p-5 bg-[var(--card)] space-y-4">
+                <section id="couple-site-visibility" className="scroll-mt-8 border border-[var(--border)] rounded-xl p-5 bg-[var(--card)] space-y-4">
                   <div>
                     <p className="text-xs uppercase tracking-[0.18em] text-white/45">Privacy & Permissions</p>
                     <h2 className="mt-1 text-xl font-serif">Site Visibility</h2>
+                  </div>
+                  <div className="rounded-xl border border-amber-300/20 bg-amber-500/10 p-4">
+                    <p className="text-sm font-medium text-white/90">Access impact before changing</p>
+                    <p className="mt-1 text-sm leading-6 text-white/62">
+                      {isPublic
+                        ? "Switching to Private immediately puts the access gate in front of guests. Anyone without the latest code will be stopped."
+                        : "Switching to Public immediately lets anyone with the link open the microsite without the access gate."}
+                    </p>
                   </div>
                   <div className="grid grid-cols-1 gap-3">
                     <button
@@ -1515,7 +2160,7 @@ export default function CoupleDashboardPage({
                       className={`rounded-xl border px-4 py-4 text-left transition ${isPublic ? "border-[rgba(212,175,55,0.55)] bg-[rgba(212,175,55,0.14)]" : "border-white/10 bg-[var(--surface)]"}`}
                     >
                       <p className="text-sm font-medium text-white">Public</p>
-                      <p className="mt-1 text-sm text-white/55">Anyone with the link can open the microsite.</p>
+                      <p className="mt-1 text-sm text-white/55">Anyone with the link can open the microsite without an access code.</p>
                     </button>
                     <button
                       type="button"
@@ -1523,15 +2168,19 @@ export default function CoupleDashboardPage({
                       className={`rounded-xl border px-4 py-4 text-left transition ${!isPublic ? "border-[rgba(212,175,55,0.55)] bg-[rgba(212,175,55,0.14)]" : "border-white/10 bg-[var(--surface)]"}`}
                     >
                       <p className="text-sm font-medium text-white">Private</p>
-                      <p className="mt-1 text-sm text-white/55">Guests need the access gate before viewing the microsite.</p>
+                      <p className="mt-1 text-sm text-white/55">Guests must use the private access gate before viewing the microsite.</p>
                     </button>
                   </div>
                 </section>
 
-                <section className="border border-[var(--border)] rounded-xl p-5 bg-[var(--card)] space-y-4">
+                <section id="couple-download-permissions" className="scroll-mt-8 border border-[var(--border)] rounded-xl p-5 bg-[var(--card)] space-y-4">
                   <div>
                     <h2 className="text-xl font-serif">Download Permissions</h2>
                     <p className="mt-1 text-sm text-white/55">Choose what guests can do once they open the gallery.</p>
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-[var(--surface)] p-4">
+                    <p className="text-sm font-medium text-white/90">Current guest impact: {formatDownloadPolicy(downloadPolicy)}</p>
+                    <p className="mt-1 text-sm leading-6 text-white/60">{getDownloadPolicyImpact(downloadPolicy)}</p>
                   </div>
                   <div className="grid grid-cols-1 gap-3">
                     <button
@@ -1561,7 +2210,7 @@ export default function CoupleDashboardPage({
                   </div>
                 </section>
 
-                <section className="border border-[var(--border)] rounded-xl p-5 bg-[var(--card)] space-y-4">
+                <section id="couple-share-link" className="scroll-mt-8 border border-[var(--border)] rounded-xl p-5 bg-[var(--card)] space-y-4">
                   <div>
                     <h2 className="text-xl font-serif">Microsite URL</h2>
                     <p className="mt-1 text-sm text-white/55">Share or preview the live microsite quickly.</p>
@@ -1597,6 +2246,40 @@ export default function CoupleDashboardPage({
                   {galleries.map(renderGalleryFolder)}
                 </div>
               )}
+            </section>
+
+            <section className="border border-[var(--border)] rounded-xl p-5 bg-[var(--card)] space-y-4">
+              <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+                <div>
+                  <h2 className="text-xl font-serif">Photographer Handoff</h2>
+                  <p className="mt-1 text-sm text-white/60">
+                    {latestGalleryRelease
+                      ? `Latest release recorded ${formatReleaseTime(latestGalleryRelease.released_at)}.`
+                      : "No photographer release has been recorded for this gallery yet."}
+                  </p>
+                </div>
+                <div className={`rounded-full border px-3 py-1.5 text-xs uppercase tracking-[0.12em] ${
+                  latestGalleryRelease ? "border-emerald-300/35 text-emerald-100" : "border-amber-300/35 text-amber-100"
+                }`}>
+                  {latestGalleryRelease ? "Released" : "Awaiting Release"}
+                </div>
+              </div>
+              {latestGalleryRelease ? (
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                  {[
+                    { label: "Approved", value: latestGalleryRelease.approved_images },
+                    { label: "Hidden", value: latestGalleryRelease.hidden_images },
+                    { label: "Featured", value: latestGalleryRelease.featured_images },
+                    { label: "Family", value: latestGalleryRelease.family_images },
+                    { label: "Released by", value: latestGalleryRelease.released_by_name || latestGalleryRelease.released_by_email || "Portal user" },
+                  ].map((item) => (
+                    <div key={item.label} className="rounded-lg border border-white/10 bg-[var(--surface)] px-3 py-2">
+                      <p className="text-xs uppercase tracking-[0.12em] text-white/40">{item.label}</p>
+                      <p className="mt-1 text-sm text-white/85">{item.value}</p>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
             </section>
 
             <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -1759,11 +2442,37 @@ export default function CoupleDashboardPage({
               <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
                 <div>
                   <h2 className="text-xl font-serif">Event Reminders</h2>
-                  <p className="text-sm text-white/60">Reminders are queued through the delivery worker with retry tracking and event-level status.</p>
+                  <p className="text-sm text-white/60">Reminders are queued through the delivery worker with retry tracking, event-level status, and visible recipient impact.</p>
                 </div>
                 <p className="text-xs uppercase tracking-[0.14em] text-white/55">
                   {events.length} total | reminders {eventReminderEnabled ? "enabled" : "disabled"}
                 </p>
+              </div>
+              <div className="grid gap-3 md:grid-cols-3">
+                <article className={`rounded-xl border p-4 ${eventReminderEnabled ? "border-emerald-300/20 bg-emerald-500/8" : "border-amber-300/25 bg-amber-500/10"}`}>
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="text-xs uppercase tracking-[0.13em] text-white/45">Send readiness</p>
+                    {eventReminderEnabled ? <CheckCircle2 size={16} className="text-emerald-200" /> : <AlertTriangle size={16} className="text-amber-200" />}
+                  </div>
+                  <p className="mt-2 text-sm font-medium text-white/90">{eventReminderEnabled ? "Reminder email enabled" : "Reminder email disabled"}</p>
+                  <p className="mt-2 text-xs leading-5 text-white/55">
+                    {eventReminderEnabled
+                      ? "Events can be sent or scheduled from this tab."
+                      : "Enable and save reminder email settings before sending guest reminders."}
+                  </p>
+                </article>
+                <article className={`rounded-xl border p-4 ${rsvpMetrics.attending > 0 ? "border-emerald-300/20 bg-emerald-500/8" : "border-amber-300/25 bg-amber-500/10"}`}>
+                  <p className="text-xs uppercase tracking-[0.13em] text-white/45">Recipients</p>
+                  <p className="mt-2 text-sm font-medium text-white/90">{rsvpMetrics.attending} attending guest{rsvpMetrics.attending === 1 ? "" : "s"}</p>
+                  <p className="mt-2 text-xs leading-5 text-white/55">Each event card shows the estimated RSVP audience before you send.</p>
+                </article>
+                <article className={`rounded-xl border p-4 ${datedEventsCount > 0 && reminderTemplateReady ? "border-emerald-300/20 bg-emerald-500/8" : "border-amber-300/25 bg-amber-500/10"}`}>
+                  <p className="text-xs uppercase tracking-[0.13em] text-white/45">Timing and copy</p>
+                  <p className="mt-2 text-sm font-medium text-white/90">{datedEventsCount} dated event{datedEventsCount === 1 ? "" : "s"} | template {reminderTemplateReady ? "ready" : "incomplete"}</p>
+                  <p className="mt-2 text-xs leading-5 text-white/55">
+                    Schedule uses 24 hours before the event. Update the template in Notifications before high-stakes sends.
+                  </p>
+                </article>
               </div>
               {events.length === 0 ? (
                 <p className="text-sm text-white/60">No events yet.</p>
@@ -1809,11 +2518,27 @@ export default function CoupleDashboardPage({
                               </div>
                             </div>
                             <p className="text-sm leading-6 text-white/68">{event.body}</p>
+                            <div className="rounded-lg border border-white/10 bg-black/15 px-3 py-2 text-xs leading-5 text-white/58">
+                              Reminder impact: {eventReminderEnabled ? `${attendingCount} attending guest${attendingCount === 1 ? "" : "s"} can receive this reminder.` : "Email reminders are off."}
+                              {event.starts_at ? " Schedule queues it 24 hours before this event." : " Add a date and time before scheduling."}
+                              {hasUnsavedNotificationSettings || hasUnsavedNotificationTemplates ? " Save notification changes first so the send uses the intended settings and copy." : ""}
+                            </div>
                             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-                              <Button variant="outline" className="px-3 py-2 text-xs" onClick={() => void handleSendReminder(event.id)} disabled={!eventReminderEnabled}>
-                                Send Reminder
+                              <Button
+                                variant="outline"
+                                className="px-3 py-2 text-xs"
+                                onClick={() => void handleSendReminder(event.id)}
+                                disabled={!eventReminderEnabled || hasUnsavedNotificationSettings || hasUnsavedNotificationTemplates}
+                              >
+                                <Send size={13} className="mr-2 inline" /> Send Reminder
                               </Button>
-                              <Button variant="outline" className="px-3 py-2 text-xs" type="button" onClick={() => void handleScheduleReminder(event.id, event.starts_at)} disabled={!eventReminderEnabled || !event.starts_at}>
+                              <Button
+                                variant="outline"
+                                className="px-3 py-2 text-xs"
+                                type="button"
+                                onClick={() => void handleScheduleReminder(event.id, event.starts_at)}
+                                disabled={!eventReminderEnabled || !event.starts_at || hasUnsavedNotificationSettings || hasUnsavedNotificationTemplates}
+                              >
                                 Schedule Reminder
                               </Button>
                               <Button variant="outline" className="px-3 py-2 text-xs" onClick={() => handleEditEvent(event)}>
@@ -1912,6 +2637,28 @@ export default function CoupleDashboardPage({
                     <span className="block mt-1 text-white/55">Send an internal notification to the couple inbox when a guest submits an RSVP.</span>
                   </span>
                 </label>
+                <label className="flex items-start gap-3 rounded-xl border border-white/10 bg-[var(--surface)] px-4 py-4 text-sm text-white/85">
+                  <input type="checkbox" checked={guestRsvpConfirmationEnabled} onChange={(event) => setGuestRsvpConfirmationEnabled(event.target.checked)} className="mt-1" />
+                  <span>
+                    Send RSVP confirmation to guests
+                    <span className="block mt-1 text-white/55">Guests who provide an email receive the confirmation template shown below.</span>
+                  </span>
+                </label>
+                <label className="flex items-start gap-3 rounded-xl border border-white/10 bg-[var(--surface)] px-4 py-4 text-sm text-white/85">
+                  <input type="checkbox" checked={eventReminderEnabled} onChange={(event) => setEventReminderEnabled(event.target.checked)} className="mt-1" />
+                  <span>
+                    Allow event reminders
+                    <span className="block mt-1 text-white/55">When enabled and saved, the Events tab can send or schedule reminder emails for attending guests.</span>
+                  </span>
+                </label>
+                <div className={`rounded-xl border p-4 ${hasUnsavedNotificationSettings ? "border-amber-300/25 bg-amber-500/10" : "border-emerald-300/20 bg-emerald-500/8"}`}>
+                  <p className="text-sm font-medium text-white/90">
+                    {hasUnsavedNotificationSettings ? "Notification settings have unsaved changes" : "Notification settings are saved"}
+                  </p>
+                  <p className="mt-1 text-sm leading-6 text-white/60">
+                    Reminder sends use the last saved settings, not unsaved toggles. Save settings before sending or scheduling from Events.
+                  </p>
+                </div>
                 <div className="flex justify-end">
                   <Button type="submit" disabled={isSavingNotificationSettings}>
                     {isSavingNotificationSettings ? "Saving..." : "Save Settings"}
@@ -1956,12 +2703,9 @@ export default function CoupleDashboardPage({
                       <Button type="button" variant="outline" onClick={() => setIsEditingRsvpNotification((current) => !current)}>
                         {isEditingRsvpNotification ? "Close Editor" : "Edit Template"}
                       </Button>
-                      <Button type="button" variant="outline" onClick={() => setGuestRsvpConfirmationEnabled((current) => !current)}>
-                        {guestRsvpConfirmationEnabled ? "Disable Email" : "Enable Email"}
-                      </Button>
                     </div>
                   </div>
-                  <p className="text-xs uppercase tracking-[0.14em] text-white/45">Status: {guestRsvpConfirmationEnabled ? "Enabled" : "Disabled"}</p>
+                  <p className="text-xs uppercase tracking-[0.14em] text-white/45">Status: {guestRsvpConfirmationEnabled ? "Enabled" : "Disabled"} in notification settings</p>
                   {isPreviewingRsvpNotification ? (
                     <div className="rounded-xl border border-white/10 bg-black/20 p-4 space-y-3">
                       <p className="text-xs uppercase tracking-[0.14em] text-white/45">Preview</p>
@@ -2002,12 +2746,9 @@ export default function CoupleDashboardPage({
                       <Button type="button" variant="outline" onClick={() => setIsEditingReminderNotification((current) => !current)}>
                         {isEditingReminderNotification ? "Close Editor" : "Edit Template"}
                       </Button>
-                      <Button type="button" variant="outline" onClick={() => setEventReminderEnabled((current) => !current)}>
-                        {eventReminderEnabled ? "Disable Email" : "Enable Email"}
-                      </Button>
                     </div>
                   </div>
-                  <p className="text-xs uppercase tracking-[0.14em] text-white/45">Status: {eventReminderEnabled ? "Enabled" : "Disabled"}</p>
+                  <p className="text-xs uppercase tracking-[0.14em] text-white/45">Status: {eventReminderEnabled ? "Enabled" : "Disabled"} in notification settings</p>
                   {isPreviewingReminderNotification ? (
                     <div className="rounded-xl border border-white/10 bg-black/20 p-4 space-y-3">
                       <p className="text-xs uppercase tracking-[0.14em] text-white/45">Preview</p>
@@ -2050,6 +2791,20 @@ export default function CoupleDashboardPage({
                     <h3 className="text-lg font-serif text-white">Portal Invite Email</h3>
                     <p className="text-sm text-white/55">Managed by Fotryx system templates.</p>
                   </article>
+                </div>
+
+                <div className={`rounded-xl border p-4 ${hasUnsavedNotificationTemplates ? "border-amber-300/25 bg-amber-500/10" : "border-emerald-300/20 bg-emerald-500/8"}`}>
+                  <div className="flex items-start gap-3">
+                    {hasUnsavedNotificationTemplates ? <AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber-200" /> : <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-200" />}
+                    <div>
+                      <p className="text-sm font-medium text-white/90">
+                        {hasUnsavedNotificationTemplates ? "Template edits are not live yet" : "Guest email templates are saved"}
+                      </p>
+                      <p className="mt-1 text-sm leading-6 text-white/60">
+                        Reminder sends use the saved subject and body. Preview the sample, save templates, then send from Events.
+                      </p>
+                    </div>
+                  </div>
                 </div>
 
                 <div className="flex justify-end">
