@@ -1,4 +1,4 @@
-import type { ApiAnnouncement, ApiEvent, ApiGallery, ApiImage, ApiMicrosite, ApiMicrositeContent, ApiRsvp, ApiUser, ApiWish } from "@/lib/api";
+import type { ApiAnnouncement, ApiEvent, ApiGallery, ApiGalleryRelease, ApiImage, ApiMicrosite, ApiMicrositeContent, ApiRsvp, ApiUser, ApiWish } from "@/lib/api";
 import type { ApiGalleryInteractionState } from "@/lib/api";
 
 async function parseError(response: Response): Promise<string> {
@@ -247,6 +247,10 @@ export async function coupleSetDownloadPolicy(
 
 export async function coupleListGalleries(micrositeId: number): Promise<ApiGallery[]> {
   return internalFetch<ApiGallery[]>(`/api/couple/backend/galleries?microsite_id=${micrositeId}`);
+}
+
+export async function coupleListGalleryReleases(galleryId: number): Promise<ApiGalleryRelease[]> {
+  return internalFetch<ApiGalleryRelease[]>(`/api/couple/backend/galleries/${galleryId}/releases`);
 }
 
 export async function coupleListImages(galleryId: number, approvedOnly = false): Promise<ApiImage[]> {

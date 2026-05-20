@@ -1,4 +1,4 @@
-import type { ApiGallery, ApiImage, ApiMicrosite, ApiMicrositeContent, ApiPhotographerWebsite, ApiPortfolioImage, ApiUser } from "@/lib/api";
+import type { ApiGallery, ApiGalleryRelease, ApiImage, ApiImageCurationSummary, ApiImagePage, ApiMicrosite, ApiMicrositeContent, ApiPhotographerWebsite, ApiPortfolioImage, ApiUser } from "@/lib/api";
 
 async function parseError(response: Response): Promise<string> {
   try {
@@ -84,6 +84,58 @@ export async function photographerCreateGallery(payload: {
   });
 }
 
+export async function photographerUpdateGallery(
+  galleryId: number,
+  payload: {
+    title?: string | null;
+    is_public?: boolean;
+    cover_image_id?: number | null;
+    cover_image_url?: string | null;
+  }
+): Promise<ApiGallery> {
+  return internalFetch<ApiGallery>(`/api/photographer/backend/galleries/${galleryId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function photographerListGalleryReleases(galleryId: number): Promise<ApiGalleryRelease[]> {
+  return internalFetch<ApiGalleryRelease[]>(`/api/photographer/backend/galleries/${galleryId}/releases`);
+}
+
+export async function photographerReleaseGallery(
+  galleryId: number,
+  payload: { release_note?: string | null }
+): Promise<ApiGalleryRelease> {
+  return internalFetch<ApiGalleryRelease>(`/api/photographer/backend/galleries/${galleryId}/release`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function photographerListImages(galleryId: number, approvedOnly = false): Promise<ApiImage[]> {
+  return internalFetch<ApiImage[]>(
+    `/api/photographer/backend/images?gallery_id=${galleryId}&approved_only=${approvedOnly}`
+  );
+}
+
+export async function photographerListImagesPaged(
+  galleryId: number,
+  page = 1,
+  pageSize = 50,
+  approvedOnly = false
+): Promise<ApiImagePage> {
+  return internalFetch<ApiImagePage>(
+    `/api/photographer/backend/images/paged?gallery_id=${galleryId}&approved_only=${approvedOnly}&page=${page}&page_size=${pageSize}`
+  );
+}
+
+export async function photographerGetImageCurationSummary(galleryId: number): Promise<ApiImageCurationSummary> {
+  return internalFetch<ApiImageCurationSummary>(`/api/photographer/backend/images/curation-summary?gallery_id=${galleryId}`);
+}
+
 export async function photographerUploadImage(payload: { gallery_id: number; file: File }): Promise<ApiImage> {
   const formData = new FormData();
   formData.append("gallery_id", String(payload.gallery_id));
@@ -91,6 +143,58 @@ export async function photographerUploadImage(payload: { gallery_id: number; fil
   return internalFetch<ApiImage>("/api/photographer/backend/images/upload", {
     method: "POST",
     body: formData,
+  });
+}
+
+export async function photographerUpdateImageLabels(
+  imageId: number,
+  payload: { is_favorite?: boolean; is_family?: boolean; is_approved?: boolean }
+): Promise<ApiImage> {
+  return internalFetch<ApiImage>(`/api/photographer/backend/images/${imageId}/labels`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function photographerBulkUpdateImageLabels(
+  galleryId: number,
+  imageIds: number[],
+  payload: { is_favorite?: boolean; is_family?: boolean; is_approved?: boolean }
+): Promise<ApiImage[]> {
+  return internalFetch<ApiImage[]>("/api/photographer/backend/images/bulk-labels", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ gallery_id: galleryId, image_ids: imageIds, ...payload }),
+  });
+}
+
+export async function photographerReorderGalleryImages(
+  galleryId: number,
+  imageIds: number[]
+): Promise<ApiImage[]> {
+  return internalFetch<ApiImage[]>("/api/photographer/backend/images/reorder", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ gallery_id: galleryId, image_ids: imageIds }),
+  });
+}
+
+export async function photographerMoveGalleryImage(
+  galleryId: number,
+  imageId: number,
+  targetImageId: number,
+  position: "before" | "after" = "before"
+): Promise<ApiImage> {
+  return internalFetch<ApiImage>("/api/photographer/backend/images/move", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      gallery_id: galleryId,
+      image_id: imageId,
+      target_image_id: targetImageId,
+      position,
+    }),
   });
 }
 

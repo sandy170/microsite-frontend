@@ -1,10 +1,26 @@
-import type { ApiAnnouncement, ApiCouple, ApiGallery, ApiImage, ApiMicrosite, ApiMicrositeContent, ApiPhotographer, ApiRsvp, ApiUser, ApiWish } from "@/lib/api";
+import type { ApiAnnouncement, ApiCouple, ApiGallery, ApiGalleryDeliveryTimeline, ApiGalleryRelease, ApiImage, ApiMicrosite, ApiMicrositeContent, ApiMicrositeRecovery, ApiOperationalHealth, ApiPhotographer, ApiRsvp, ApiUser, ApiWish } from "@/lib/api";
 import type { ApiGalleryInteractionState } from "@/lib/api";
 
 async function parseError(response: Response): Promise<string> {
   try {
-    const body = (await response.json()) as { detail?: string };
-    return body.detail || `HTTP ${response.status}`;
+    const body = (await response.json()) as { detail?: unknown };
+    if (typeof body.detail === "string") {
+      return body.detail;
+    }
+    if (Array.isArray(body.detail)) {
+      return body.detail
+        .map((item) => {
+          if (!item || typeof item !== "object") return String(item);
+          const record = item as { loc?: unknown; msg?: unknown };
+          const location = Array.isArray(record.loc) ? record.loc.join(".") : "request";
+          return `${location}: ${String(record.msg ?? "Invalid value")}`;
+        })
+        .join("; ");
+    }
+    if (body.detail && typeof body.detail === "object") {
+      return JSON.stringify(body.detail);
+    }
+    return `HTTP ${response.status}`;
   } catch {
     return `HTTP ${response.status}`;
   }
@@ -91,6 +107,18 @@ export async function adminGetMicrositeContent(slug: string): Promise<ApiMicrosi
   }
 }
 
+export async function adminGetOperationalHealth(): Promise<ApiOperationalHealth> {
+  return internalFetch<ApiOperationalHealth>("/api/admin/backend/ops/health");
+}
+
+export async function adminGetMicrositeRecovery(slug: string): Promise<ApiMicrositeRecovery> {
+  return internalFetch<ApiMicrositeRecovery>(`/api/admin/backend/ops/microsites/${slug}/recovery`);
+}
+
+export async function adminGetGalleryDeliveryTimeline(galleryId: number): Promise<ApiGalleryDeliveryTimeline> {
+  return internalFetch<ApiGalleryDeliveryTimeline>(`/api/admin/backend/ops/gallery-delivery/${galleryId}`);
+}
+
 export async function adminListPhotographers(): Promise<ApiPhotographer[]> {
   return internalFetch<ApiPhotographer[]>("/api/admin/backend/photographers");
 }
@@ -167,6 +195,10 @@ export async function adminApproveWish(wishId: number): Promise<ApiWish> {
 
 export async function adminListGalleries(micrositeId: number): Promise<ApiGallery[]> {
   return internalFetch<ApiGallery[]>(`/api/admin/backend/galleries?microsite_id=${micrositeId}`);
+}
+
+export async function adminListGalleryReleases(galleryId: number): Promise<ApiGalleryRelease[]> {
+  return internalFetch<ApiGalleryRelease[]>(`/api/admin/backend/galleries/${galleryId}/releases`);
 }
 
 export async function adminListImages(
@@ -310,4 +342,12 @@ export async function adminInvitePortalUser(payload: {
       couple_id: payload.couple_id ?? null,
     }),
   });
+}
+
+export async function adminResendPortalInvite(userId: number): Promise<string> {
+  const response = await internalFetch<{ detail: string }>(
+    `/api/admin/backend/auth/users/${userId}/invite/resend`,
+    { method: "POST" }
+  );
+  return response.detail;
 }

@@ -88,7 +88,157 @@ export type ApiGallery = {
   microsite_id: number;
   title: string;
   is_public: boolean;
+  cover_image_id: number | null;
   cover_image_url: string | null;
+};
+
+export type ApiGalleryRelease = {
+  id: number;
+  gallery_id: number;
+  released_by_user_id: number | null;
+  released_by_name: string | null;
+  released_by_email: string | null;
+  release_note: string | null;
+  total_images: number;
+  approved_images: number;
+  hidden_images: number;
+  featured_images: number;
+  family_images: number;
+  cover_image_id: number | null;
+  cover_image_url: string | null;
+  gallery_is_public: boolean;
+  microsite_is_public: boolean;
+  state_signature: string;
+  released_at: string;
+};
+
+export type ApiOperationalHealthSignal = {
+  label: string;
+  state: "ok" | "warning";
+  detail: string;
+  group?: string | null;
+  action?: string | null;
+  runbook_key?: string | null;
+};
+
+export type ApiOperationalHealth = {
+  status: "ok" | "review";
+  warning_count: number;
+  metrics: Record<string, number>;
+  signals: ApiOperationalHealthSignal[];
+};
+
+export type ApiOperationalSetupGroup = {
+  key: string;
+  label: string;
+  state: "ok" | "warning";
+  summary: string;
+  signals: ApiOperationalHealthSignal[];
+};
+
+export type ApiPortalAccessDiagnostic = {
+  role: "photographer" | "couple";
+  expected_scope_id: number | null;
+  user_id: number | null;
+  email: string | null;
+  full_name: string | null;
+  is_active: boolean | null;
+  link_state: "linked" | "missing" | "inactive" | "mismatch";
+  token_state: "active_invite" | "active_reset" | "expired_or_used" | "none";
+  latest_token_purpose: string | null;
+  latest_token_created_at: string | null;
+  latest_token_expires_at: string | null;
+  latest_token_used_at: string | null;
+  active_invite_token_count: number;
+  active_reset_token_count: number;
+  email_delivery_observable: boolean;
+  email_delivery_detail: string;
+  latest_delivery_status: string | null;
+  latest_delivery_purpose: string | null;
+  latest_delivery_subject: string | null;
+  latest_delivery_attempted_at: string | null;
+  latest_delivery_accepted_at: string | null;
+  latest_delivery_failed_at: string | null;
+  latest_delivery_error: string | null;
+  latest_delivery_provider_status_code: number | null;
+  latest_delivery_provider_message_id: string | null;
+  latest_delivery_event: string | null;
+  latest_delivery_event_reason: string | null;
+  latest_delivery_delivered_at: string | null;
+  latest_delivery_bounced_at: string | null;
+  latest_delivery_opened_at: string | null;
+  latest_delivery_clicked_at: string | null;
+  latest_delivery_deferred_at: string | null;
+  latest_delivery_dropped_at: string | null;
+  latest_delivery_spam_reported_at: string | null;
+  guidance: string;
+};
+
+export type ApiSupportRunbookEntry = {
+  key: string;
+  title: string;
+  trigger: string;
+  first_response: string;
+  escalation: string;
+  owner: string;
+};
+
+export type ApiPolicyDecision = {
+  key: string;
+  decision: string;
+  rationale: string;
+  revisit_when: string;
+};
+
+export type ApiMicrositeRecovery = {
+  microsite_id: number;
+  microsite_slug: string;
+  status: "ok" | "review";
+  warning_count: number;
+  groups: ApiOperationalSetupGroup[];
+  portal_diagnostics: ApiPortalAccessDiagnostic[];
+  runbooks: ApiSupportRunbookEntry[];
+  policy_decision: ApiPolicyDecision;
+};
+
+export type ApiGalleryDeliveryDrift = {
+  total_images_delta: number;
+  approved_images_delta: number;
+  hidden_images_delta: number;
+  featured_images_delta: number;
+  family_images_delta: number;
+  cover_changed: boolean;
+  gallery_visibility_changed: boolean;
+  microsite_visibility_changed: boolean;
+};
+
+export type ApiGalleryDeliveryTimelineEvent = {
+  id: number | null;
+  event_type: string;
+  label: string;
+  detail: string;
+  occurred_at: string | null;
+  actor_name: string | null;
+  actor_email: string | null;
+  release_id: number | null;
+  image_id: number | null;
+  details: Record<string, unknown> | null;
+};
+
+export type ApiGalleryDeliveryTimeline = {
+  gallery_id: number;
+  gallery_title: string;
+  microsite_id: number;
+  microsite_slug: string;
+  gallery_is_public: boolean;
+  microsite_is_public: boolean;
+  current_state_signature: string;
+  latest_release_state_signature: string | null;
+  needs_release: boolean;
+  current_summary: ApiImageCurationSummary;
+  drift: ApiGalleryDeliveryDrift | null;
+  latest_release: ApiGalleryRelease | null;
+  timeline: ApiGalleryDeliveryTimelineEvent[];
 };
 
 export type ApiImage = {
@@ -102,6 +252,7 @@ export type ApiImage = {
   is_approved: boolean;
   is_favorite: boolean;
   is_family: boolean;
+  display_order: number;
 };
 
 export type ApiImagePage = {
@@ -110,6 +261,15 @@ export type ApiImagePage = {
   total: number;
   has_more: boolean;
   items: ApiImage[];
+};
+
+export type ApiImageCurationSummary = {
+  gallery_id: number;
+  total_images: number;
+  approved_images: number;
+  hidden_images: number;
+  featured_images: number;
+  family_images: number;
 };
 
 export type ApiWish = {
