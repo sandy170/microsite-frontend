@@ -11,7 +11,10 @@
     "record-demo": "node scripts/record-demo.mjs",
     "test:smoke": "playwright test",
     "test:smoke:headed": "playwright test --headed",
-    "test:smoke:local": "powershell -ExecutionPolicy Bypass -File ..\\scripts\\run-local-smoke.ps1"
+    "test:smoke:local": "powershell -ExecutionPolicy Bypass -File ..\\scripts\\run-local-smoke.ps1",
+    "test:smoke:local:prod": "powershell -ExecutionPolicy Bypass -File ..\\scripts\\run-local-smoke.ps1 -ProductionBuild",
+    "test:smoke:delivery": "playwright test tests/smoke.spec.mjs -g \"release drift appears\" --project=chromium",
+    "test:smoke:local:delivery": "powershell -ExecutionPolicy Bypass -File ..\\scripts\\run-local-smoke.ps1 -Grep \"release drift appears\" -Project chromium -NextDistDir .next-smoke-delivery"
   },
   "dependencies": {
     "@studio-freight/lenis": "^1.0.42",

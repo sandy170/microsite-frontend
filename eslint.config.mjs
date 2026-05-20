@@ -10,6 +10,7 @@ const eslintConfig = defineConfig([
     // Default ignores of eslint-config-next:
     ".next/**",
     ".next-smoke*/**",
+    ".next-phase2-gate*/**",
     "out/**",
     "build/**",
     "next-env.d.ts",
