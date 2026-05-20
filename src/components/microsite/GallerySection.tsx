@@ -36,7 +36,12 @@ export function GallerySection({
         ) : (
           <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
             {collections.map(({ gallery, images, total_images }, index) => {
-              const previewImages = images.slice(0, 3);
+              const coverImage = gallery.cover_image_url
+                ? images.find((image) => image.cdn_url === gallery.cover_image_url)
+                : null;
+              const previewImages = coverImage
+                ? [coverImage, ...images.filter((image) => image.id !== coverImage.id)].slice(0, 3)
+                : images.slice(0, 3);
               const totalCount = total_images ?? images.length;
               const showViewMore = totalCount > 3;
               const basePath = publicBasePath ?? `/${slug}`;

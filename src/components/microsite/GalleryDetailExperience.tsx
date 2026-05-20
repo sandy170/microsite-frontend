@@ -118,7 +118,7 @@ export function GalleryDetailExperience({
   const micrositeHref = publicBasePath ?? `/${slug}`;
 
   return (
-    <main className="luxury-noise luxury-vignette min-h-screen bg-[var(--background)] px-6 py-10 text-[var(--foreground)]">
+    <main className="luxury-noise luxury-vignette min-h-screen overflow-x-hidden bg-[var(--background)] px-4 py-8 text-[var(--foreground)] sm:px-6 sm:py-10">
       <div className="mx-auto max-w-6xl space-y-8">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-3">
@@ -134,7 +134,7 @@ export function GalleryDetailExperience({
                 <Folder size={22} />
               </div>
               <div>
-                <h1 className="text-3xl font-serif uppercase tracking-[0.14em] text-white/90 md:text-5xl">
+                <h1 className="text-2xl font-serif uppercase tracking-[0.08em] text-white/90 sm:text-3xl md:text-5xl md:tracking-[0.14em]">
                   {selectedGallery?.title || "Gallery"}
                 </h1>
                 <p className="text-xs uppercase tracking-[0.16em] text-white/50">
@@ -157,11 +157,12 @@ export function GalleryDetailExperience({
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-4">
               {galleryImages.map((image, index) => (
                 <button
                   key={image.id}
                   type="button"
+                  aria-label={`${selectedGallery?.title || "Gallery"} image ${index + 1}`}
                   className="group overflow-hidden rounded-2xl border border-white/10 bg-[var(--card)] text-left"
                   onClick={() => setActiveImageIndex(index)}
                 >
@@ -208,7 +209,7 @@ export function GalleryDetailExperience({
 
       {activeImage ? (
         <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/90 p-6 backdrop-blur-sm"
+          className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-black/90 p-3 backdrop-blur-sm sm:p-6"
           onClick={() => setActiveImageIndex(null)}
           role="dialog"
           aria-modal="true"
@@ -219,25 +220,46 @@ export function GalleryDetailExperience({
                 {activeImageIndex !== null ? `${activeImageIndex + 1} / ${galleryImages.length}` : ""}
               </p>
               <div className="flex flex-wrap gap-2">
-                <a href={resolveAssetUrl(activeImage.cdn_url)} download={activeImage.original_filename}>
-                  <Button variant="outline"><Download size={16} /></Button>
+                <a
+                  href={resolveAssetUrl(activeImage.cdn_url)}
+                  download={activeImage.original_filename}
+                  aria-label="Download photo"
+                  className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-[rgba(212,175,55,0.45)] bg-transparent text-white transition-colors hover:bg-[rgba(212,175,55,0.12)] hover:shadow-[0_0_24px_rgba(212,175,55,0.22)]"
+                >
+                  <Download size={16} />
                 </a>
-                <Button variant="outline" onClick={() => void handleShareImage(resolveAssetUrl(activeImage.cdn_url))}>
+                <Button
+                  variant="outline"
+                  aria-label="Share photo"
+                  className="h-12 w-12 px-0 py-0"
+                  onClick={() => void handleShareImage(resolveAssetUrl(activeImage.cdn_url))}
+                >
                   <Share2 size={16} />
                 </Button>
-                <Button variant="outline" onClick={() => setActiveImageIndex(null)}>
+                <Button
+                  variant="outline"
+                  aria-label="Close photo preview"
+                  className="h-12 w-12 px-0 py-0"
+                  onClick={() => setActiveImageIndex(null)}
+                >
                   <X size={16} />
                 </Button>
               </div>
             </div>
-            <div className="flex items-center gap-3">
-              <Button variant="outline" onClick={() => setActiveImageIndex((current) => (current === null ? 0 : Math.max(current - 1, 0)))} disabled={activeImageIndex === 0}>
+            <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 sm:gap-3">
+              <Button
+                variant="outline"
+                aria-label="Previous photo"
+                className="h-11 w-11 px-0 py-0 sm:h-auto sm:w-auto sm:px-8 sm:py-4"
+                onClick={() => setActiveImageIndex((current) => (current === null ? 0 : Math.max(current - 1, 0)))}
+                disabled={activeImageIndex === 0}
+              >
                 <ChevronLeft size={18} />
               </Button>
               <img
                 src={resolveAssetUrl(activeImage.cdn_url)}
                 alt={selectedGallery?.title || "Gallery image"}
-                className="max-h-[82vh] min-h-[50vh] w-full rounded-2xl border border-[var(--border)] object-contain"
+                className="max-h-[72vh] min-h-[45vh] w-full min-w-0 rounded-2xl border border-[var(--border)] object-contain sm:max-h-[82vh] sm:min-h-[50vh]"
                 onError={(event) => {
                   const current = event.currentTarget;
                   if (current.dataset.fallbackApplied === "1") return;
@@ -250,7 +272,13 @@ export function GalleryDetailExperience({
                   }
                 }}
               />
-              <Button variant="outline" onClick={() => setActiveImageIndex((current) => (current === null ? 0 : Math.min(current + 1, galleryImages.length - 1)))} disabled={activeImageIndex === galleryImages.length - 1}>
+              <Button
+                variant="outline"
+                aria-label="Next photo"
+                className="h-11 w-11 px-0 py-0 sm:h-auto sm:w-auto sm:px-8 sm:py-4"
+                onClick={() => setActiveImageIndex((current) => (current === null ? 0 : Math.min(current + 1, galleryImages.length - 1)))}
+                disabled={activeImageIndex === galleryImages.length - 1}
+              >
                 <ChevronRight size={18} />
               </Button>
             </div>

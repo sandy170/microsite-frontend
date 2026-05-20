@@ -18,7 +18,10 @@ function offsetIndex(current: number, offset: number, length: number) {
 
 export function FeaturedMomentsCarousel({ images, onImagePreview }: Readonly<Props>) {
   const slides = useMemo(
-    () => images.slice(0, 8),
+    () => {
+      const featured = images.filter((image) => image.is_favorite);
+      return (featured.length > 0 ? featured : images).slice(0, 8);
+    },
     [images]
   );
   const [index, setIndex] = useState(0);

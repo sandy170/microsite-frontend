@@ -63,6 +63,11 @@ export function RSVPSection({
   const [loading, setLoading] = useState(false);
   const firstFieldRef = useRef<HTMLInputElement | null>(null);
   const sectionRef = useRef<HTMLDivElement | null>(null);
+  const currentStep = attending === null ? 1 : statusTone === "success" && status ? 3 : 2;
+  const selectedHeadcount = selectedEvents.reduce((total, eventId) => {
+    const counts = eventCounts[String(eventId)] || { adults: 0, kids: 0 };
+    return total + counts.adults + counts.kids;
+  }, 0);
 
   function scrollFormIntoView() {
     requestAnimationFrame(() => {
@@ -214,6 +219,25 @@ export function RSVPSection({
           <p className="mx-auto max-w-md text-sm leading-6 text-white/58">
             Choose your response first, then complete the short details below. If you are attending, please add your headcount for each selected event.
           </p>
+          <div className="grid grid-cols-3 gap-2 text-left">
+            {[
+              { step: 1, label: "Response" },
+              { step: 2, label: "Details" },
+              { step: 3, label: "Confirm" },
+            ].map((item) => (
+              <div
+                key={item.step}
+                className={`rounded-lg border px-3 py-2 ${
+                  currentStep >= item.step
+                    ? "border-[rgba(212,175,55,0.45)] bg-[rgba(212,175,55,0.1)]"
+                    : "border-white/10 bg-[var(--surface)]"
+                }`}
+              >
+                <p className="text-[10px] uppercase tracking-[0.14em] text-white/45">Step {item.step}</p>
+                <p className="mt-1 text-xs text-white/80">{item.label}</p>
+              </div>
+            ))}
+          </div>
 
           <div className="flex flex-wrap gap-3 justify-center">
             <Button
@@ -312,6 +336,9 @@ export function RSVPSection({
                     <legend className="text-sm text-white/80">Events selection</legend>
                     <p className="text-xs leading-5 text-white/52">
                       Select every event you plan to attend, then add the adult and kids count for each one.
+                    </p>
+                    <p className="rounded-md border border-white/10 bg-[var(--surface)] px-3 py-2 text-xs text-white/62">
+                      {selectedEvents.length} event{selectedEvents.length === 1 ? "" : "s"} selected, {selectedHeadcount} guest{selectedHeadcount === 1 ? "" : "s"} counted.
                     </p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {eventOptions.map((eventItem) => (

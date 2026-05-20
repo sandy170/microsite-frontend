@@ -1,6 +1,7 @@
 'use client';
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { Camera, Images, RotateCcw, UploadCloud } from "lucide-react";
 
 import { Button } from "@/components/ui/Button";
 import { SectionWrapper } from "@/components/ui/SectionWrapper";
@@ -28,7 +29,8 @@ export function GuestPhotoUploadSection({
   const [loading, setLoading] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [progressItems, setProgressItems] = useState<UploadProgressItem[]>([]);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const libraryInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
 
   const previews = useMemo(
     () => files.map((file) => ({ file, url: URL.createObjectURL(file) })),
@@ -42,6 +44,9 @@ export function GuestPhotoUploadSection({
     const failed = progressItems.filter((item) => item.status === "failed").length;
     return { total, queued, uploading, uploaded, failed };
   }, [progressItems]);
+  const uploadProgressPercent = uploadSummary.total > 0
+    ? Math.round(((uploadSummary.uploaded + uploadSummary.failed) / uploadSummary.total) * 100)
+    : 0;
 
   useEffect(() => {
     return () => {
@@ -180,8 +185,11 @@ export function GuestPhotoUploadSection({
       if (failedCount === 0) {
         setGuestName("");
         setFiles([]);
-        if (fileInputRef.current) {
-          fileInputRef.current.value = "";
+        if (libraryInputRef.current) {
+          libraryInputRef.current.value = "";
+        }
+        if (cameraInputRef.current) {
+          cameraInputRef.current.value = "";
         }
         setStatusTone("success");
         setStatus("Photos uploaded successfully. Thanks for sharing your celebration moments.");
@@ -215,7 +223,7 @@ export function GuestPhotoUploadSection({
             placeholder="Your name (optional)"
           />
           <p className="text-sm text-white/55">
-            We support `.jpg`, `.jpeg`, `.png`, and `.webp` uploads. You will see queued, uploading, complete, or failed states for each file below.
+            Choose photos from your library or take a new picture. We support `.jpg`, `.jpeg`, `.png`, and `.webp` uploads, with queued, uploading, complete, and failed states for each file.
           </p>
           <p className="text-xs leading-5 text-white/50">
             Add a few images at a time if you are on mobile data or a weaker network. Your queue will show exactly what finished and what needs another try.
@@ -235,16 +243,44 @@ export function GuestPhotoUploadSection({
               addFiles(event.dataTransfer.files);
             }}
           >
-            <p className="text-sm text-white/80 mb-3">Drag and drop photos here, or choose files</p>
+            <p className="text-sm text-white/80 mb-4">Add photos from your phone</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="flex min-h-14 items-center justify-center gap-2 px-4 py-3 text-xs"
+                onClick={() => libraryInputRef.current?.click()}
+              >
+                <Images size={17} />
+                Photo Library
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="flex min-h-14 items-center justify-center gap-2 px-4 py-3 text-xs"
+                onClick={() => cameraInputRef.current?.click()}
+              >
+                <Camera size={17} />
+                Camera
+              </Button>
+            </div>
             <input
-              ref={fileInputRef}
+              ref={libraryInputRef}
               type="file"
               accept=".jpg,.jpeg,.png,.webp"
               multiple
-              capture="environment"
+              data-testid="guest-upload-library-input"
               onChange={(e) => addFiles(e.target.files)}
-              className="w-full rounded-md bg-[var(--surface)] border border-white/20 px-3 py-2 text-white"
-              required={files.length === 0}
+              className="sr-only"
+            />
+            <input
+              ref={cameraInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              data-testid="guest-upload-camera-input"
+              onChange={(e) => addFiles(e.target.files)}
+              className="sr-only"
             />
           </div>
           {previews.length > 0 ? (
@@ -276,6 +312,14 @@ export function GuestPhotoUploadSection({
                   {uploadSummary.queued} queued, {uploadSummary.uploading} uploading, {uploadSummary.uploaded} complete, {uploadSummary.failed} failed
                 </p>
               </div>
+              <div className="h-2 overflow-hidden rounded-full bg-white/10">
+                <div
+                  className={`h-full rounded-full transition-all ${
+                    uploadSummary.failed > 0 ? "bg-amber-300" : "bg-[var(--gold)]"
+                  }`}
+                  style={{ width: `${uploadProgressPercent}%` }}
+                />
+              </div>
               {progressItems.map((item) => (
                 <div key={item.id} className="flex flex-col gap-1 rounded-lg border border-white/8 bg-black/15 px-3 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
                   <span className="text-white/80">{item.fileName}</span>
@@ -289,7 +333,8 @@ export function GuestPhotoUploadSection({
             </div>
           ) : null}
           <div className="flex flex-col gap-3 sm:flex-row">
-            <Button type="submit" disabled={loading}>
+            <Button type="submit" disabled={loading} className="flex items-center justify-center gap-2">
+              <UploadCloud size={17} />
               {loading ? "Uploading..." : `Upload ${files.length || ""} Photo${files.length === 1 ? "" : "s"}`.trim()}
             </Button>
             <Button
@@ -297,7 +342,9 @@ export function GuestPhotoUploadSection({
               variant="outline"
               onClick={retryFailedUploads}
               disabled={loading || uploadSummary.failed === 0}
+              className="flex items-center justify-center gap-2"
             >
+              <RotateCcw size={17} />
               Retry Failed Uploads
             </Button>
           </div>
@@ -311,7 +358,15 @@ export function GuestPhotoUploadSection({
                     : "border-white/10 bg-white/5 text-white/75"
               }`}
             >
-              {status}
+              <p className="font-medium">
+                {statusTone === "success" ? "Upload complete" : statusTone === "error" ? "Upload needs review" : "Upload status"}
+              </p>
+              <p className="mt-1">{status}</p>
+              {statusTone === "success" ? (
+                <p className="mt-2 text-xs opacity-80">
+                  Your photos are saved for the couple to review. If moderation is enabled, they may appear after approval.
+                </p>
+              ) : null}
             </div>
           ) : null}
         </form>
