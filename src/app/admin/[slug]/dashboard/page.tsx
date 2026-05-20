@@ -13,10 +13,14 @@ import {
   adminCreateGallery,
   adminCreateMicrosite,
   adminCreatePhotographer,
+  adminGetGalleryDeliveryTimeline,
   adminGetMe,
   adminGetInteractionState,
   adminGetMicrositeContent,
+  adminGetMicrositeRecovery,
+  adminGetOperationalHealth,
   adminListCouples,
+  adminListGalleryReleases,
   adminListGalleries,
   adminListImages,
   adminListPhotographers,
@@ -28,12 +32,13 @@ import {
   adminCreatePortalUser,
   adminInvitePortalUser,
   adminRefresh,
+  adminResendPortalInvite,
   adminSetDownloadPolicy,
   adminUpdateMicrositeContent,
   adminUpdateMicrositeVisibility,
   adminUploadImage,
 } from "@/lib/adminClient";
-import type { ApiCouple, ApiGallery, ApiImage, ApiMicrositeContent, ApiPhotographer, ApiRsvp, ApiUser, ApiWish } from "@/lib/api";
+import type { ApiCouple, ApiGallery, ApiGalleryDeliveryTimeline, ApiGalleryRelease, ApiImage, ApiMicrositeContent, ApiMicrositeRecovery, ApiOperationalHealth, ApiPhotographer, ApiRsvp, ApiUser, ApiWish } from "@/lib/api";
 import { buildMicrositePublicUrl } from "@/lib/domainRouting";
 
 type EventSummary = {
@@ -53,6 +58,36 @@ type GuestRsvpSummary = {
 };
 
 type StatusTone = "info" | "success" | "error";
+
+function formatReleaseTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Release recorded";
+  return new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(date);
+}
+
+function formatTimelineTime(value: string | null): string {
+  if (!value) return "Time unavailable";
+  return formatReleaseTime(value);
+}
+
+function formatDiagnosticTime(value: string | null): string {
+  if (!value) return "Not recorded";
+  return formatReleaseTime(value);
+}
+
+function formatSignedDelta(value: number): string {
+  if (value > 0) return `+${value}`;
+  return String(value);
+}
+
+function readableTokenState(value: string): string {
+  return value.replaceAll("_", " ");
+}
 
 function emptyEventSummary(): EventSummary {
   return { attending: false, adults: 0, kids: 0 };
@@ -107,6 +142,10 @@ export default function AdminDashboardPage({
   const [galleries, setGalleries] = useState<ApiGallery[]>([]);
   const [pendingWishes, setPendingWishes] = useState<ApiWish[]>([]);
   const [rsvps, setRsvps] = useState<ApiRsvp[]>([]);
+  const [galleryReleases, setGalleryReleases] = useState<ApiGalleryRelease[]>([]);
+  const [galleryDeliveryTimeline, setGalleryDeliveryTimeline] = useState<ApiGalleryDeliveryTimeline | null>(null);
+  const [operationalHealthSnapshot, setOperationalHealthSnapshot] = useState<ApiOperationalHealth | null>(null);
+  const [micrositeRecovery, setMicrositeRecovery] = useState<ApiMicrositeRecovery | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [statusTone, setStatusTone] = useState<StatusTone>("info");
 
@@ -149,6 +188,7 @@ export default function AdminDashboardPage({
   const [isCreatingMicrosite, setIsCreatingMicrosite] = useState(false);
   const [isCreatingPhotographerAccount, setIsCreatingPhotographerAccount] = useState(false);
   const [isCreatingCoupleAccount, setIsCreatingCoupleAccount] = useState(false);
+  const [resendingInviteUserId, setResendingInviteUserId] = useState<number | null>(null);
   const [isSavingNotificationSettings, setIsSavingNotificationSettings] = useState(false);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
 
@@ -198,6 +238,9 @@ export default function AdminDashboardPage({
     () => galleries.find((gallery) => gallery.id === selectedGalleryId) ?? null,
     [galleries, selectedGalleryId]
   );
+  const latestGalleryRelease = galleryReleases[0] ?? null;
+  const deliveryLatestRelease = galleryDeliveryTimeline?.latest_release ?? latestGalleryRelease;
+  const deliveryNeedsRelease = galleryDeliveryTimeline?.needs_release ?? !deliveryLatestRelease;
   const micrositePublicUrl = useMemo(() => {
     if (!content) return null;
     const origin = typeof window === "undefined" ? undefined : window.location.origin;
@@ -227,10 +270,72 @@ export default function AdminDashboardPage({
     }
     return "The core setup path is ready. Use the recovery shortcuts below to verify access, preview the microsite, or lock it down before changes.";
   }, [content?.microsite?.id, couplePortalUser, couples.length, photographerPortalUser, photographers.length]);
+  const operationalHealth = useMemo(
+    () => [
+      {
+        label: "Guest access",
+        state: isPublic ? "ok" : "warning",
+        detail: isPublic ? "Microsite is public." : "Microsite is private.",
+      },
+      {
+        label: "Portal accounts",
+        state: photographerPortalUser && couplePortalUser ? "ok" : "warning",
+        detail: photographerPortalUser && couplePortalUser
+          ? "Photographer and couple access are both present."
+          : "One or more role accounts still need setup or recovery.",
+      },
+      {
+        label: "Gallery handoff",
+        state: deliveryLatestRelease && !deliveryNeedsRelease ? "ok" : "warning",
+        detail: deliveryLatestRelease
+          ? deliveryNeedsRelease
+            ? "Selected gallery changed after the latest release."
+            : `Latest release: ${formatReleaseTime(deliveryLatestRelease.released_at)}.`
+          : "No release history for the selected gallery.",
+      },
+      {
+        label: "Moderation queue",
+        state: pendingWishes.length === 0 ? "ok" : "warning",
+        detail: pendingWishes.length === 0
+          ? "No pending wishes need review."
+          : `${pendingWishes.length} wish${pendingWishes.length === 1 ? "" : "es"} waiting for approval.`,
+      },
+      {
+        label: "Download policy",
+        state: downloadPolicy === "none" ? "warning" : "ok",
+        detail: downloadPolicy === "guests"
+          ? "Guests can download approved photos."
+          : downloadPolicy === "couple_only"
+            ? "Downloads are limited to the couple."
+            : "Guest downloads are disabled.",
+      },
+      {
+        label: "RSVP activity",
+        state: rsvps.length > 0 ? "ok" : "warning",
+        detail: rsvps.length > 0
+          ? `${rsvps.length} RSVP response${rsvps.length === 1 ? "" : "s"} received.`
+          : "No RSVP responses received yet.",
+      },
+    ],
+    [couplePortalUser, deliveryLatestRelease, deliveryNeedsRelease, downloadPolicy, isPublic, pendingWishes.length, photographerPortalUser, rsvps.length]
+  );
+  const backendOperationalSignals = operationalHealthSnapshot?.signals ?? [];
+  const warningHealthCount = operationalHealth.filter((item) => item.state === "warning").length + (operationalHealthSnapshot?.warning_count ?? 0);
+  const recoveryGroups = micrositeRecovery?.groups ?? [];
+  const recoveryPortalDiagnostics = micrositeRecovery?.portal_diagnostics ?? [];
+  const recoveryRunbooks = micrositeRecovery?.runbooks ?? [];
 
   function showStatus(message: string, tone: StatusTone = "info") {
     setStatus(message);
     setStatusTone(tone);
+  }
+
+  async function refreshRecoveryPanel() {
+    try {
+      setMicrositeRecovery(await adminGetMicrositeRecovery(slug));
+    } catch {
+      setMicrositeRecovery(null);
+    }
   }
 
   async function loadSetupData() {
@@ -297,13 +402,17 @@ export default function AdminDashboardPage({
           setDownloadPolicy(interactionState.download_policy);
         }
 
-        const [galleryRows, wishRows, rsvpRows] = await Promise.all([
+        const [galleryRows, wishRows, rsvpRows, operationalHealth, recovery] = await Promise.all([
           adminListGalleries(micrositeContent.microsite.id),
           adminListWishes(micrositeContent.microsite.id, false),
           adminListRsvps(micrositeContent.microsite.id),
+          adminGetOperationalHealth(),
+          adminGetMicrositeRecovery(slug),
         ]);
         await loadPortalAccessState(micrositeContent);
         setGalleries(galleryRows);
+        setOperationalHealthSnapshot(operationalHealth);
+        setMicrositeRecovery(recovery);
         setSelectedGalleryId(galleryRows[0]?.id ?? null);
         setPendingWishes(wishRows.filter((w) => !w.is_approved));
         setRsvps(rsvpRows);
@@ -345,6 +454,26 @@ export default function AdminDashboardPage({
     return () => clearInterval(interval);
   }, [router, slug]);
 
+  useEffect(() => {
+    if (!selectedGalleryId) {
+      setGalleryReleases([]);
+      setGalleryDeliveryTimeline(null);
+      return;
+    }
+    void Promise.all([
+      adminListGalleryReleases(selectedGalleryId),
+      adminGetGalleryDeliveryTimeline(selectedGalleryId),
+    ])
+      .then(([releases, timeline]) => {
+        setGalleryReleases(releases);
+        setGalleryDeliveryTimeline(timeline);
+      })
+      .catch(() => {
+        setGalleryReleases([]);
+        setGalleryDeliveryTimeline(null);
+      });
+  }, [selectedGalleryId]);
+
   async function handleCreateGallery(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!micrositeId) return;
@@ -356,6 +485,7 @@ export default function AdminDashboardPage({
       });
       setGalleries((prev) => [created, ...prev]);
       setGalleryTitle("");
+      await refreshRecoveryPanel();
       showStatus("Gallery created.", "success");
       if (!selectedGalleryId) setSelectedGalleryId(created.id);
     } catch (err) {
@@ -369,6 +499,9 @@ export default function AdminDashboardPage({
     setIsUploadingPhoto(true);
     try {
       await adminUploadImage({ gallery_id: selectedGalleryId, file: selectedFile });
+      const timeline = await adminGetGalleryDeliveryTimeline(selectedGalleryId);
+      setGalleryDeliveryTimeline(timeline);
+      await refreshRecoveryPanel();
       setSelectedFile(null);
       showStatus(`Photo uploaded to ${selectedGallery?.title ?? "the selected gallery"}.`, "success");
     } catch (err) {
@@ -409,6 +542,7 @@ export default function AdminDashboardPage({
     try {
       await adminUpdateMicrositeVisibility(slug, nextValue);
       setIsPublic(nextValue);
+      await refreshRecoveryPanel();
       showStatus(`Microsite is now ${nextValue ? "public" : "private"}.`, "success");
     } catch (err) {
       showStatus(err instanceof Error ? err.message : "Failed to update visibility", "error");
@@ -421,6 +555,7 @@ export default function AdminDashboardPage({
       try {
         await adminSetDownloadPolicy(micrositeId, value);
         setDownloadPolicy(value);
+        await refreshRecoveryPanel();
         showStatus(`Download policy set to ${value.replace("_", " ")}.`, "success");
       } catch (err) {
         showStatus(err instanceof Error ? err.message : "Failed to update download policy", "error");
@@ -551,6 +686,7 @@ export default function AdminDashboardPage({
         "success"
       );
       setPhotographerPortalUser(created);
+      await refreshRecoveryPanel();
       setPhotographerEmail("");
       setPhotographerName("");
       setPhotographerPassword("");
@@ -587,6 +723,7 @@ export default function AdminDashboardPage({
         "success"
       );
       setCouplePortalUser(created);
+      await refreshRecoveryPanel();
       setCoupleEmail("");
       setCoupleName("");
       setCouplePassword("");
@@ -594,6 +731,19 @@ export default function AdminDashboardPage({
       showStatus(err instanceof Error ? err.message : "Failed to create couple account", "error");
     } finally {
       setIsCreatingCoupleAccount(false);
+    }
+  }
+
+  async function handleResendPortalInvite(portalUser: ApiUser) {
+    setResendingInviteUserId(portalUser.id);
+    try {
+      const detail = await adminResendPortalInvite(portalUser.id);
+      await refreshRecoveryPanel();
+      showStatus(detail, "success");
+    } catch (err) {
+      showStatus(err instanceof Error ? err.message : "Failed to resend invite link", "error");
+    } finally {
+      setResendingInviteUserId(null);
     }
   }
 
@@ -690,6 +840,234 @@ export default function AdminDashboardPage({
               </div>
             </article>
           </div>
+          <article className="rounded-xl border border-white/10 bg-black/20 p-4">
+            <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+              <div>
+                <p className="text-xs uppercase tracking-[0.14em] text-white/45">Gallery Delivery Timeline</p>
+                <h3 className="mt-2 text-lg font-serif">
+                  {selectedGallery ? selectedGallery.title : "No gallery selected"}
+                </h3>
+                <p className="mt-2 text-sm text-white/60">
+                  {deliveryLatestRelease
+                    ? deliveryNeedsRelease
+                      ? `Latest handoff was ${formatReleaseTime(deliveryLatestRelease.released_at)}, but the live gallery changed after it.`
+                      : `Latest handoff recorded ${formatReleaseTime(deliveryLatestRelease.released_at)} by ${deliveryLatestRelease.released_by_name || deliveryLatestRelease.released_by_email || "a portal user"}.`
+                    : "No photographer handoff has been recorded for the selected gallery yet."}
+                </p>
+              </div>
+              <div className={`rounded-full border px-3 py-1.5 text-xs uppercase tracking-[0.12em] ${
+                deliveryLatestRelease && !deliveryNeedsRelease ? "border-emerald-300/35 text-emerald-100" : "border-amber-300/35 text-amber-100"
+              }`}>
+                {deliveryLatestRelease && !deliveryNeedsRelease ? "Current" : "Needs Review"}
+              </div>
+            </div>
+            {galleryDeliveryTimeline ? (
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                {[
+                  { label: "Approved", value: galleryDeliveryTimeline.current_summary.approved_images },
+                  { label: "Hidden", value: galleryDeliveryTimeline.current_summary.hidden_images },
+                  { label: "Featured", value: galleryDeliveryTimeline.current_summary.featured_images },
+                  { label: "Family", value: galleryDeliveryTimeline.current_summary.family_images },
+                  { label: "Microsite", value: galleryDeliveryTimeline.microsite_is_public ? "Public" : "Private" },
+                ].map((item) => (
+                  <div key={item.label} className="rounded-lg border border-white/10 bg-zinc-950/50 px-3 py-2">
+                    <p className="text-xs uppercase tracking-[0.12em] text-white/40">{item.label}</p>
+                    <p className="mt-1 text-sm text-white/85">{item.value}</p>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            {galleryDeliveryTimeline?.drift ? (
+              <div className="mt-4 rounded-lg border border-amber-300/20 bg-amber-500/8 p-3">
+                <p className="text-xs uppercase tracking-[0.12em] text-amber-100/75">Changes since release</p>
+                <div className="mt-2 flex flex-wrap gap-2 text-xs text-amber-50/85">
+                  {[
+                    ["Total", galleryDeliveryTimeline.drift.total_images_delta],
+                    ["Approved", galleryDeliveryTimeline.drift.approved_images_delta],
+                    ["Hidden", galleryDeliveryTimeline.drift.hidden_images_delta],
+                    ["Featured", galleryDeliveryTimeline.drift.featured_images_delta],
+                    ["Family", galleryDeliveryTimeline.drift.family_images_delta],
+                  ].filter(([, value]) => value !== 0).map(([label, value]) => (
+                    <span key={label} className="rounded-full border border-amber-100/15 px-2 py-1">
+                      {label}: {formatSignedDelta(Number(value))}
+                    </span>
+                  ))}
+                  {galleryDeliveryTimeline.drift.cover_changed ? <span className="rounded-full border border-amber-100/15 px-2 py-1">Cover changed</span> : null}
+                  {galleryDeliveryTimeline.drift.gallery_visibility_changed ? <span className="rounded-full border border-amber-100/15 px-2 py-1">Gallery visibility changed</span> : null}
+                  {galleryDeliveryTimeline.drift.microsite_visibility_changed ? <span className="rounded-full border border-amber-100/15 px-2 py-1">Microsite visibility changed</span> : null}
+                </div>
+              </div>
+            ) : null}
+            {galleryDeliveryTimeline?.timeline.length ? (
+              <div className="mt-4 space-y-2">
+                {galleryDeliveryTimeline.timeline.slice(0, 5).map((item, index) => (
+                  <div key={`${item.event_type}-${item.release_id ?? item.image_id ?? index}`} className="rounded-lg border border-white/10 bg-zinc-950/40 px-3 py-2">
+                    <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                      <p className="text-sm font-medium text-white/85">{item.label}</p>
+                      <p className="text-xs text-white/45">{formatTimelineTime(item.occurred_at)}</p>
+                    </div>
+                    <p className="mt-1 text-xs leading-5 text-white/55">
+                      {item.detail}{item.actor_name ? ` by ${item.actor_name}` : ""}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </article>
+          <article className="rounded-xl border border-white/10 bg-black/20 p-4">
+            <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+              <div>
+                <p className="text-xs uppercase tracking-[0.14em] text-white/45">System Health</p>
+                <h3 className="mt-2 text-lg font-serif">Operational Signals</h3>
+                <p className="mt-2 text-sm text-white/60">
+                  {warningHealthCount === 0
+                    ? "No operational warnings from the current dashboard data."
+                    : `${warningHealthCount} signal${warningHealthCount === 1 ? "" : "s"} need review before a calm launch.`}
+                </p>
+              </div>
+              <div className={`rounded-full border px-3 py-1.5 text-xs uppercase tracking-[0.12em] ${
+                warningHealthCount === 0 ? "border-emerald-300/35 text-emerald-100" : "border-amber-300/35 text-amber-100"
+              }`}>
+                {warningHealthCount === 0 ? "Healthy" : "Review"}
+              </div>
+            </div>
+            <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {[...operationalHealth, ...backendOperationalSignals].map((item, index) => (
+                <div
+                  key={`${item.label}-${index}`}
+                  className={`rounded-lg border px-3 py-3 ${
+                    item.state === "ok"
+                      ? "border-emerald-300/15 bg-emerald-500/8"
+                      : "border-amber-300/20 bg-amber-500/8"
+                  }`}
+                >
+                  <p className="text-xs uppercase tracking-[0.12em] text-white/40">{item.label}</p>
+                  <p className={`mt-1 text-sm font-medium ${item.state === "ok" ? "text-emerald-100" : "text-amber-100"}`}>
+                    {item.state === "ok" ? "OK" : "Review"}
+                  </p>
+                  <p className="mt-2 text-xs leading-5 text-white/55">{item.detail}</p>
+                </div>
+              ))}
+            </div>
+          </article>
+
+          {micrositeRecovery ? (
+            <article className="rounded-xl border border-white/10 bg-black/20 p-4">
+              <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+                <div>
+                  <p className="text-xs uppercase tracking-[0.14em] text-white/45">Recovery Command Center</p>
+                  <h3 className="mt-2 text-lg font-serif">Support-ready diagnostics</h3>
+                  <p className="mt-2 text-sm text-white/60">
+                    {micrositeRecovery.status === "ok"
+                      ? "Every recovery group is currently clear for this microsite."
+                      : `${micrositeRecovery.warning_count} recovery group${micrositeRecovery.warning_count === 1 ? "" : "s"} need operator review.`}
+                  </p>
+                </div>
+                <div className={`rounded-full border px-3 py-1.5 text-xs uppercase tracking-[0.12em] ${
+                  micrositeRecovery.status === "ok" ? "border-emerald-300/35 text-emerald-100" : "border-amber-300/35 text-amber-100"
+                }`}>
+                  {micrositeRecovery.status === "ok" ? "Clear" : "Review"}
+                </div>
+              </div>
+
+              <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                {recoveryGroups.map((group) => (
+                  <div
+                    key={group.key}
+                    className={`rounded-lg border px-3 py-3 ${
+                      group.state === "ok"
+                        ? "border-emerald-300/15 bg-emerald-500/8"
+                        : "border-amber-300/20 bg-amber-500/8"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-xs uppercase tracking-[0.12em] text-white/40">{group.label}</p>
+                        <p className={`mt-1 text-sm font-medium ${group.state === "ok" ? "text-emerald-100" : "text-amber-100"}`}>
+                          {group.state === "ok" ? "OK" : "Review"}
+                        </p>
+                      </div>
+                      <span className="text-xs text-white/45">
+                        {group.signals.filter((signal) => signal.state === "warning").length}/{group.signals.length}
+                      </span>
+                    </div>
+                    <p className="mt-2 text-xs leading-5 text-white/55">{group.summary}</p>
+                    <ul className="mt-3 space-y-2 text-xs leading-5 text-white/60">
+                      {group.signals.slice(0, 3).map((signal) => (
+                        <li key={`${group.key}-${signal.label}`}>
+                          <span className={signal.state === "ok" ? "text-emerald-100" : "text-amber-100"}>
+                            {signal.label}:
+                          </span>{" "}
+                          {signal.detail}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-5 grid gap-4 xl:grid-cols-[minmax(0,1fr),minmax(0,1fr)]">
+                <div className="rounded-lg border border-white/10 bg-zinc-950/45 p-4">
+                  <p className="text-xs uppercase tracking-[0.12em] text-white/40">Account diagnostics</p>
+                  <div className="mt-3 grid gap-3">
+                    {recoveryPortalDiagnostics.map((diagnostic) => (
+                      <div key={diagnostic.role} className="rounded-lg border border-white/10 bg-black/25 px-3 py-3">
+                        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                          <p className="text-sm font-medium capitalize text-white/85">{diagnostic.role}</p>
+                          <p className={`text-xs uppercase tracking-[0.12em] ${
+                            diagnostic.link_state === "linked" ? "text-emerald-100" : "text-amber-100"
+                          }`}>
+                            {diagnostic.link_state}
+                          </p>
+                        </div>
+                        <p className="mt-1 text-xs text-white/55">
+                          {diagnostic.email || "No linked email"} - token: {readableTokenState(diagnostic.token_state)}
+                        </p>
+                        <p className="mt-2 text-xs leading-5 text-white/60">{diagnostic.guidance}</p>
+                        <div className="mt-3 grid gap-2 text-xs text-white/50 sm:grid-cols-2">
+                          <span>Active invites: {diagnostic.active_invite_token_count}</span>
+                          <span>Active resets: {diagnostic.active_reset_token_count}</span>
+                          <span>Latest token: {diagnostic.latest_token_purpose || "none"}</span>
+                          <span>Expires: {formatDiagnosticTime(diagnostic.latest_token_expires_at)}</span>
+                          <span>Email delivery: {diagnostic.latest_delivery_status || "none"}</span>
+                          <span>Provider code: {diagnostic.latest_delivery_provider_status_code ?? "-"}</span>
+                          <span>Webhook event: {diagnostic.latest_delivery_event || "none"}</span>
+                          <span>Delivered: {formatDiagnosticTime(diagnostic.latest_delivery_delivered_at)}</span>
+                        </div>
+                        <p className="mt-2 text-xs leading-5 text-white/45">
+                          {diagnostic.email_delivery_detail}
+                          {diagnostic.latest_delivery_error ? ` Last error: ${diagnostic.latest_delivery_error}` : ""}
+                          {diagnostic.latest_delivery_event_reason ? ` Event detail: ${diagnostic.latest_delivery_event_reason}` : ""}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-white/10 bg-zinc-950/45 p-4">
+                  <p className="text-xs uppercase tracking-[0.12em] text-white/40">Policy decision</p>
+                  <p className="mt-2 text-sm font-medium text-white/85">{micrositeRecovery.policy_decision.decision}</p>
+                  <p className="mt-2 text-xs leading-5 text-white/60">{micrositeRecovery.policy_decision.rationale}</p>
+                  <p className="mt-3 text-xs leading-5 text-white/45">
+                    Revisit when: {micrositeRecovery.policy_decision.revisit_when}
+                  </p>
+                  <div className="mt-4 border-t border-white/10 pt-4">
+                    <p className="text-xs uppercase tracking-[0.12em] text-white/40">Support runbooks</p>
+                    <div className="mt-3 space-y-3">
+                      {recoveryRunbooks.slice(0, 5).map((runbook) => (
+                        <details key={runbook.key} className="rounded-lg border border-white/10 bg-black/25 px-3 py-2">
+                          <summary className="cursor-pointer text-sm text-white/80">{runbook.title}</summary>
+                          <p className="mt-2 text-xs leading-5 text-white/55">{runbook.trigger}</p>
+                          <p className="mt-2 text-xs leading-5 text-white/65">{runbook.first_response}</p>
+                          <p className="mt-2 text-xs leading-5 text-white/45">{runbook.escalation}</p>
+                        </details>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </article>
+          ) : null}
         </section>
 
         <section className="grid grid-cols-1 gap-6 xl:grid-cols-3">
@@ -835,9 +1213,21 @@ export default function AdminDashboardPage({
                   </p>
                   <p className="mt-2 text-sm leading-6 text-white/60">
                     {item.user
-                      ? `${item.user.full_name} can sign in with ${item.user.email}. Use forgot-password if they lose access after launch.`
+                      ? `${item.user.full_name} can sign in with ${item.user.email}. Resend the invite link for assisted recovery, or use forgot-password for self-service recovery after launch.`
                       : item.fallback}
                   </p>
+                  {item.user ? (
+                    <div className="mt-3">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => void handleResendPortalInvite(item.user as ApiUser)}
+                        disabled={resendingInviteUserId === item.user.id}
+                      >
+                        {resendingInviteUserId === item.user.id ? "Sending..." : "Resend Invite Link"}
+                      </Button>
+                    </div>
+                  ) : null}
                 </div>
               ))}
             </div>
